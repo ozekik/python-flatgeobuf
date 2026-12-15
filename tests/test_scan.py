@@ -5,9 +5,9 @@ import flatbuffers
 import pytest
 
 from flatgeobuf import load
-from flatgeobuf.FlatGeobuf import Header, Feature, Geometry
-from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.constants import magicbytes
+from flatgeobuf.FlatGeobuf import Feature, Geometry, Header
+from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 
 
 def dataset(count=0, indexed=False, points=()):

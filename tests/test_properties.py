@@ -1,7 +1,8 @@
-from types import SimpleNamespace
 from struct import pack
+from types import SimpleNamespace
 
 import pytest
+
 from flatgeobuf.generic.feature import ColumnType, parse_properties
 
 

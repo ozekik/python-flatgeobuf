@@ -15,7 +15,7 @@ from flatgeobuf.geojson.reader import (
 @pytest.mark.usefixtures("countries_url")
 class TestAsyncReader(IsolatedAsyncioTestCase):
     def setUp(self):
-        with open("tests/data/countries.geojson", "r") as f:
+        with open("tests/data/countries.geojson") as f:
             self.COUNTRIES_GEOJSON = geojson.load(f)
 
     async def test_load_http_async(self):
@@ -44,10 +44,9 @@ class TestAsyncReader(IsolatedAsyncioTestCase):
         self.assertListEqual(ids, ["ISL"])
 
 
-@pytest.mark.usefixtures("countries_url")
 class TestReader(TestCase):
     def setUp(self):
-        with open("tests/data/countries.geojson", "r") as f:
+        with open("tests/data/countries.geojson") as f:
             self.COUNTRIES_GEOJSON = geojson.load(f)
 
     def test_load(self):
@@ -65,11 +64,13 @@ class TestReader(TestCase):
         ids = [feat.properties["id"] for feat in result.features]
         self.assertListEqual(ids, ["ISL"])
 
+    @pytest.mark.usefixtures("countries_url")
     def test_load_http(self):
         result = load_http(self.url)
 
         self.assertDictEqual(result, self.COUNTRIES_GEOJSON)
 
+    @pytest.mark.usefixtures("countries_url")
     def test_load_http_bbox(self):
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
 
@@ -101,6 +102,7 @@ class TestReader(TestCase):
         ids = [feat.properties["id"] for feat in features]
         self.assertListEqual(ids, ["ISL"])
 
+    @pytest.mark.usefixtures("countries_url")
     def test_http_reader(self):
         features = []
 

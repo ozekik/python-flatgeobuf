@@ -1,9 +1,11 @@
 import asyncio
 from threading import get_ident
+
 import pytest
+from test_scan import dataset
+
 from flatgeobuf import HTTPReader, load_http
 from flatgeobuf.http_range_client import HttpRangeClient
-from test_scan import dataset
 
 
 @pytest.mark.parametrize("path", ["/full", "/ranges"])

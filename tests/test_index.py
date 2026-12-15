@@ -1,6 +1,7 @@
 from struct import pack
-from flatgeobuf.packedrtree import PackedRTree, calc_tree_size
+
 from flatgeobuf.config import Config
+from flatgeobuf.packedrtree import PackedRTree, calc_tree_size
 
 
 def test_tree_size():
