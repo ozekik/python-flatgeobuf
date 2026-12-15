@@ -44,7 +44,7 @@ class Reader:
         self.header_meta_fn = header_meta_fn
 
     def __iter__(self):
-        for feature in deserialize(self.file, self.rect):
+        for feature in deserialize(self.file, self.rect, self.header_meta_fn):
             yield feature
 
 
@@ -61,9 +61,11 @@ class HTTPReader:
         self.header_meta_fn = header_meta_fn
 
     async def __aiter__(self):
-        async for feature in deserialize_http_async(self.url, self.rect):
+        async for feature in deserialize_http_async(
+            self.url, self.rect, self.header_meta_fn
+        ):
             yield feature
 
     def __iter__(self):
-        for feature in deserialize_http(self.url, self.rect):
+        for feature in deserialize_http(self.url, self.rect, self.header_meta_fn):
             yield feature

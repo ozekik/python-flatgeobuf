@@ -25,7 +25,7 @@ def deserialize(
     header_meta_fn: HeaderMetaFn | None = None,
 ) -> Union[FeatureCollection, AsyncGenerator[IGeoJsonFeature, None]]:
     if isinstance(input, BufferedIOBase):
-        return fc_deserialize(input, header_meta_fn)
+        return fc_deserialize(input, rect, header_meta_fn)
     elif isinstance(input, str):
         return fc_deserialize_http(input, rect, header_meta_fn)
     else:

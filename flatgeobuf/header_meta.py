@@ -22,6 +22,10 @@ class HeaderMeta:
     metadata: str | None
 
 
+def _text(value: bytes | None) -> str | None:
+    return value.decode() if value is not None else None
+
+
 def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
     header = Header.GetRootAsHeader(bb, 0)
     features_count = header.FeaturesCount()
@@ -40,8 +44,8 @@ def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
             ColumnMeta(
                 name=column_name.decode("utf-8"),
                 type=column.Type(),
-                title=column.Title(),
-                description=column.Description(),
+                title=_text(column.Title()),
+                description=_text(column.Description()),
                 width=column.Width(),
                 precision=column.Precision(),
                 scale=column.Scale(),
@@ -55,24 +59,24 @@ def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
     crs_meta = None
     if crs:
         crs_meta = CrsMeta(
-            org=crs.Org(),
+            org=_text(crs.Org()),
             code=crs.Code(),
-            name=crs.Name(),
-            description=crs.Description(),
-            wkt=crs.Wkt(),
-            code_string=crs.CodeString(),
+            name=_text(crs.Name()),
+            description=_text(crs.Description()),
+            wkt=_text(crs.Wkt()),
+            code_string=_text(crs.CodeString()),
         )
 
     header_meta = HeaderMeta(
         geometry_type=header.GeometryType(),
         columns=columns,
-        envelope=None,
+        envelope=header.EnvelopeAsNumpy().tolist() if header.EnvelopeLength() else None,
         features_count=features_count,
         index_node_size=index_node_size,
         crs=crs_meta,
-        title=header.Title(),
-        description=header.Description(),
-        metadata=header.Metadata(),
+        title=_text(header.Title()),
+        description=_text(header.Description()),
+        metadata=_text(header.Metadata()),
     )
 
     return header_meta

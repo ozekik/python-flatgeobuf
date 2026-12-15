@@ -120,3 +120,16 @@ class TestReader(TestCase):
 
         ids = [feat.properties["id"] for feat in features]
         self.assertListEqual(ids, ["ISL"])
+
+
+def test_header():
+    headers = []
+    with open("tests/data/countries.fgb", "rb") as f:
+        assert (
+            list(Reader(f, bbox=(300, 300, 301, 301), header_meta_fn=headers.append))
+            == []
+        )
+    (header,) = headers
+    assert header.features_count == 179
+    assert len(header.envelope) == 4
+    assert header.columns[0].name == "id"
