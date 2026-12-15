@@ -25,6 +25,8 @@ class BBoxFilter:
         if shapely is None:
             return True
 
+        if feature.geometry is None:
+            return False
         shape = shapely.geometry.shape(feature.geometry)
 
         return self.prep_bbox.intersects(shape)

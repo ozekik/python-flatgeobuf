@@ -43,6 +43,7 @@ remove_unused_imports = true
 "get_range_async" = "get_range"
 "stream_search_async" = "stream_search"
 "AsyncHTTPReader" = "HTTPReader"
+"AsyncRangeReader" = "RangeReader"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
