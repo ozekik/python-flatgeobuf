@@ -26,12 +26,7 @@ class TestAsyncReader(IsolatedAsyncioTestCase):
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
         result = await load_http_async(FGB_URL, bbox=bbox)
         ids = [feat.properties["id"] for feat in result.features]
-        try:
-            import shapely  # noqa: F401
-
-            self.assertListEqual(ids, ["ISL"])
-        except:
-            self.assertListEqual(ids, ["RUS", "ISL", "GRL"])
+        self.assertListEqual(ids, ["ISL"])
 
     async def test_http_reader_async(self):
         reader = HTTPReader(FGB_URL)
@@ -46,12 +41,7 @@ class TestAsyncReader(IsolatedAsyncioTestCase):
         async for feature in reader:
             features.append(feature)
         ids = [feat.properties["id"] for feat in features]
-        try:
-            import shapely  # noqa: F401
-
-            self.assertListEqual(ids, ["ISL"])
-        except:
-            self.assertListEqual(ids, ["RUS", "ISL", "GRL"])
+        self.assertListEqual(ids, ["ISL"])
 
 
 class TestReader(TestCase):
@@ -72,12 +62,7 @@ class TestReader(TestCase):
             result = load(f, bbox=bbox)
 
         ids = [feat.properties["id"] for feat in result.features]
-        try:
-            import shapely  # noqa: F401
-
-            self.assertListEqual(ids, ["ISL"])
-        except:
-            self.assertListEqual(ids, ["RUS", "ISL", "GRL"])
+        self.assertListEqual(ids, ["ISL"])
 
     def test_load_http(self):
         result = load_http(FGB_URL)
@@ -90,12 +75,7 @@ class TestReader(TestCase):
         result = load_http(FGB_URL, bbox=bbox)
 
         ids = [feat.properties["id"] for feat in result.features]
-        try:
-            import shapely  # noqa: F401
-
-            self.assertListEqual(ids, ["ISL"])
-        except:
-            self.assertListEqual(ids, ["RUS", "ISL", "GRL"])
+        self.assertListEqual(ids, ["ISL"])
 
     def test_reader(self):
         features = []
@@ -118,12 +98,7 @@ class TestReader(TestCase):
                 features.append(feature)
 
         ids = [feat.properties["id"] for feat in features]
-        try:
-            import shapely  # noqa: F401
-
-            self.assertListEqual(ids, ["ISL"])
-        except:
-            self.assertListEqual(ids, ["RUS", "ISL", "GRL"])
+        self.assertListEqual(ids, ["ISL"])
 
     def test_http_reader(self):
         features = []
@@ -144,9 +119,4 @@ class TestReader(TestCase):
             features.append(feature)
 
         ids = [feat.properties["id"] for feat in features]
-        try:
-            import shapely  # noqa: F401
-
-            self.assertListEqual(ids, ["ISL"])
-        except:
-            self.assertListEqual(ids, ["RUS", "ISL", "GRL"])
+        self.assertListEqual(ids, ["ISL"])

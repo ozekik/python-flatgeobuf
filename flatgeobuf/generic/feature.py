@@ -1,5 +1,6 @@
 from abc import ABCMeta
 import json
+from struct import Struct
 from typing import Any, Callable, Dict, List, Optional, Union
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 
@@ -46,71 +47,71 @@ def from_feature(
     return create_feature(simple_geometry, properties)
 
 
+_NUMERIC = {
+    getattr(ColumnType, name): Struct("<" + fmt)
+    for name, fmt in zip(
+        (
+            "Byte",
+            "UByte",
+            "Bool",
+            "Short",
+            "UShort",
+            "Int",
+            "UInt",
+            "Long",
+            "ULong",
+            "Float",
+            "Double",
+        ),
+        "bB?hHiIqQfd",
+        strict=True,
+    )
+}
+_INDEX = Struct("<H")
+_LENGTH = Struct("<I")
+
+
 def parse_properties(
-    feature: Feature, columns: Optional[List[ColumnMeta]] = None
-) -> Dict[str, Union[bool, int, str, Any]]:
-    properties = {}
-    if not columns or len(columns) == 0:
-        return properties
-    array = feature.PropertiesAsNumpy().tobytes()
-    if array == 0:
-        return properties
-    view = memoryview(array)
-    length = feature.PropertiesLength()
+    feature: Feature, columns: list[ColumnMeta] | None = None
+) -> dict[str, Any]:
+    if not columns or not feature.PropertiesLength():
+        return {}
+    data = memoryview(feature.PropertiesAsNumpy())
     offset = 0
-    while offset < length:
-        i = view[offset : offset + 2].cast("H")[0]
-        offset += 2
-        column = columns[i]
-        name = column.name
-        column_type = column.type
-        if column_type == ColumnType.Bool:
-            properties[name] = view[offset].cast("b")[0] == 1
-            offset += 1
-        elif column_type == ColumnType.Byte:
-            properties[name] = view[offset].cast("b")[0]
-            offset += 1
-        elif column_type == ColumnType.UByte:
-            properties[name] = view[offset].cast("B")[0]
-            offset += 1
-        elif column_type == ColumnType.Short:
-            properties[name] = view[offset : offset + 2].cast("h")[0]
-            offset += 2
-        elif column_type == ColumnType.UShort:
-            properties[name] = view[offset : offset + 2].cast("H")[0]
-            offset += 2
-        elif column_type == ColumnType.Int:
-            properties[name] = view[offset : offset + 4].cast("i")[0]
-            offset += 4
-        elif column_type == ColumnType.UInt:
-            properties[name] = view[offset : offset + 4].cast("I")[0]
-            offset += 4
-        elif column_type == ColumnType.Long:
-            properties[name] = view[offset : offset + 8].cast("q")[0]
+    properties = {}
 
-            offset += 8
-        elif column_type == ColumnType.ULong:
-            properties[name] = view[offset : offset + 8].cast("Q")[0]
-            offset += 8
-        elif column_type == ColumnType.Float:
-            properties[name] = view[offset : offset + 4].cast("f")[0]
-            offset += 4
-        elif column_type == ColumnType.Double:
-            properties[name] = view[offset : offset + 8].cast("d")[0]
-            offset += 8
-        elif column_type in (ColumnType.DateTime, ColumnType.String):
-            str_length = view[offset : offset + 4].cast("I")[0]
-            offset += 4
-            str_value = view[offset : offset + str_length].tobytes().decode()
-            properties[name] = str_value
-            offset += str_length
-        elif column_type == ColumnType.Json:
-            str_length = view[offset : offset + 4].cast("I")[0]
-            offset += 4
-            str_value = view[offset : offset + str_length].tobytes().decode()
-            properties[name] = json.loads(str_value)
-            offset += str_length
+    def read(fmt):
+        nonlocal offset
+        if offset + fmt.size > len(data):
+            raise ValueError("Truncated property")
+        (value,) = fmt.unpack_from(data, offset)
+        offset += fmt.size
+        return value
+
+    while offset < len(data):
+        index = read(_INDEX)
+        if index >= len(columns):
+            raise ValueError("Invalid property column index")
+        column = columns[index]
+        kind = column.type
+        if kind in _NUMERIC:
+            value = read(_NUMERIC[kind])
+        elif kind in (
+            ColumnType.String,
+            ColumnType.DateTime,
+            ColumnType.Json,
+            ColumnType.Binary,
+        ):
+            end = read(_LENGTH)
+            end += offset
+            if end > len(data):
+                raise ValueError("Truncated property value")
+            raw = bytes(data[offset:end])
+            offset = end
+            value = raw if kind == ColumnType.Binary else raw.decode()
+            if kind == ColumnType.Json:
+                value = json.loads(value)
         else:
-            raise ValueError(f"Unknown type {column_type}")
-
+            raise ValueError(f"Unknown type {kind}")
+        properties[column.name] = value
     return properties
