@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Optional
 
 from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 
@@ -8,8 +7,8 @@ from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 class ColumnMeta:
     name: str
     type: ColumnType
-    title: Optional[str] = None
-    description: Optional[str] = None
+    title: str | None = None
+    description: str | None = None
     width: int = 0
     precision: int = 0
     scale: int = 0

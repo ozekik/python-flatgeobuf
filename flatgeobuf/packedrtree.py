@@ -1,31 +1,24 @@
 from __future__ import annotations
 
-from struct import Struct
-
-_NODE = Struct("<4dQ")
-_OFFSET = Struct("<Q")
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from logging import getLogger
+from struct import Struct
 from typing import (
     Annotated,
-    AsyncGenerator,
-    Awaitable,
-    Callable,
-    Generator,
-    List,
-    Tuple,
-    Union,
 )
 
 from .config import Config
 
 logger = getLogger(__name__)
 
-NODE_ITEM_BYTE_LEN: int = 8 * 4 + 8
+_NODE = Struct("<4dQ")
+_OFFSET = Struct("<Q")
+NODE_ITEM_BYTE_LEN = _NODE.size
 
 DEFAULT_NODE_SIZE = 16
 
-Rect = Union[Tuple[float, float, float, float], Annotated[list[float], 4]]
-SearchResult = Tuple[int, int, Union[int, None]]
+Rect = tuple[float, float, float, float] | Annotated[list[float], 4]
+SearchResult = tuple[int, int, int | None]
 
 
 def calc_tree_size(num_items: int, node_size: int) -> int:
@@ -34,7 +27,7 @@ def calc_tree_size(num_items: int, node_size: int) -> int:
     return generate_level_bounds(num_items, node_size)[0][1] * NODE_ITEM_BYTE_LEN
 
 
-def generate_level_bounds(num_items: int, node_size: int) -> List[Tuple[int, int]]:
+def generate_level_bounds(num_items: int, node_size: int) -> list[tuple[int, int]]:
     if node_size < 2:
         raise ValueError("Node size must be at least 2")
     if num_items == 0:
@@ -61,7 +54,7 @@ def generate_level_bounds(num_items: int, node_size: int) -> List[Tuple[int, int
 
 
 class NodeRange:
-    def __init__(self, nodes: Tuple[int, int], level: int):
+    def __init__(self, nodes: tuple[int, int], level: int):
         self._level = level
         self.nodes = nodes
 

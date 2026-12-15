@@ -4,8 +4,8 @@ import asyncio
 import re
 import sys
 import urllib.request
-from urllib.error import HTTPError
 from logging import getLogger
+from urllib.error import HTTPError
 
 logger = getLogger(__name__)
 

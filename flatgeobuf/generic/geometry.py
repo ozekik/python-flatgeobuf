@@ -1,23 +1,24 @@
 from __future__ import annotations
 
 from abc import ABCMeta, abstractmethod
-from typing import Callable, List, Optional, TypedDict, Union, cast
+from collections.abc import Callable
+from typing import TypedDict, cast
 
 from flatgeobuf.FlatGeobuf.Geometry import Geometry
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 
 
 class ParsedGeometry(TypedDict, total=False):
-    xy: List[float] | None
-    z: List[float] | None
-    ends: List[int] | None
-    parts: List["ParsedGeometry"] | None
+    xy: list[float] | None
+    z: list[float] | None
+    ends: list[int] | None
+    parts: list[ParsedGeometry] | None
     type: GeometryType | None
 
 
 class SimpleGeometry(metaclass=ABCMeta):
     @abstractmethod
-    def get_flat_coordinates(self) -> List[float]:
+    def get_flat_coordinates(self) -> list[float]:
         pass
 
     @abstractmethod
@@ -27,56 +28,38 @@ class SimpleGeometry(metaclass=ABCMeta):
 
 class BasePolygon(SimpleGeometry):
     @abstractmethod
-    def get_ends(self) -> List[int]:
+    def get_ends(self) -> list[int]:
         pass
 
 
 class BaseMultiLineString(SimpleGeometry):
     @abstractmethod
-    def get_ends(self) -> List[int]:
+    def get_ends(self) -> list[int]:
         pass
 
 
 class BaseMultiPolygon(SimpleGeometry):
     @abstractmethod
-    def get_endss(self) -> List[List[int]]:
+    def get_endss(self) -> list[list[int]]:
         pass
 
     @abstractmethod
-    def get_polygons(self) -> List[BasePolygon]:
+    def get_polygons(self) -> list[BasePolygon]:
         pass
 
 
 CreateGeometryCallable = Callable[
-    [Union[Geometry, None], GeometryType], Optional[SimpleGeometry]
+    [Geometry | None, GeometryType], SimpleGeometry | None
 ]
 
 
 def build_geometry(parsed_geometry: ParsedGeometry) -> Geometry:
     raise NotImplementedError()
-    # xy = parsed_geometry.get("xy", None)
-    # z = parsed_geometry.get("z", None)
-    # ends = parsed_geometry.get("ends", None)
-    # parts = parsed_geometry.get("parts", None)
-    # type = parsed_geometry.get("type", None)
-
-    # if parts:
-    #     part_offsets = [build_geometry(part) for part in parts]
-    #     parts_offset = Geometry.create_parts_vector(part_offsets)
-    #     geometry = Geometry(xy=[], z=[], ends=[], parts=parts_offset, type=type)
-    #     return geometry
-
-    # xy_offset = Geometry.create_xy_vector(xy)
-    # z_offset = Geometry.create_z_vector(z) if z else None
-    # ends_offset = Geometry.create_ends_vector(ends) if ends else None
-
-    # geometry = Geometry(xy=xy_offset, z=z_offset, ends=ends_offset, type=type)
-    # return geometry
 
 
 def flat(
-    a: List[Union[List[float], float]], xy: List[float], z: List[float]
-) -> Optional[List[float]]:
+    a: list[list[float] | float], xy: list[float], z: list[float]
+) -> list[float] | None:
     if len(a) == 0:
         return None
 
@@ -132,8 +115,8 @@ def parse_geometry(
 
 
 def pair_flat_coordinates(
-    xy: List[float], z: Optional[List[float]] = None
-) -> List[List[float]]:
+    xy: list[float], z: list[float] | None = None
+) -> list[list[float]]:
     new_array = []
     for i in range(0, len(xy), 2):
         a = [xy[i], xy[i + 1]]
@@ -143,7 +126,7 @@ def pair_flat_coordinates(
     return new_array
 
 
-def to_geometry_type(name: Optional[str]) -> GeometryType:
+def to_geometry_type(name: str | None) -> GeometryType:
     if not name:
         return GeometryType.Unknown
     return getattr(GeometryType, name)

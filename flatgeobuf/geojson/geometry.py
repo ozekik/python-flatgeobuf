@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import List, cast
+from typing import cast
 
 from geojson import (
     GeometryCollection,
@@ -77,7 +77,7 @@ def parse_gc(geometry: GeometryCollection) -> ParsedGeometry:
     return parsed_geometry
 
 
-def extract_parts(xy: List[float], z: List[float] | None, ends: List[int] | None):
+def extract_parts(xy: list[float], z: list[float] | None, ends: list[int] | None):
     if ends is None or len(ends) == 0:
         return [pair_flat_coordinates(xy, z)]
 

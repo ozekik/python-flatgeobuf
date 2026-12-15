@@ -1,11 +1,11 @@
 from dataclasses import dataclass
-from typing import Optional
+
 
 @dataclass
 class CrsMeta:
-    org: Optional[str] = None
+    org: str | None = None
     code: int = 0
-    name: Optional[str] = None
-    description: Optional[str] = None
-    wkt: Optional[str] = None
-    code_string: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
+    wkt: str | None = None
+    code_string: str | None = None

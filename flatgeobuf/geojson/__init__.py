@@ -1,9 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, Generator
 from io import BufferedIOBase
-from typing import AsyncGenerator, Union
-
-from geojson import FeatureCollection
 
 from flatgeobuf.generic import HeaderMetaFn
 from flatgeobuf.geojson.feature import IGeoJsonFeature
@@ -12,18 +10,20 @@ from flatgeobuf.geojson.featurecollection import deserialize_http as fc_deserial
 from flatgeobuf.geojson.featurecollection import (
     deserialize_stream as fc_deserialize_stream,
 )
-from flatgeobuf.geojson.reader import HTTPReader  # noqa: F401
-from flatgeobuf.geojson.reader import Reader  # noqa: F401
-from flatgeobuf.geojson.reader import load  # noqa: F401
-from flatgeobuf.geojson.reader import load_http  # noqa: F401
+from flatgeobuf.geojson.reader import (
+    HTTPReader,  # noqa: F401
+    Reader,  # noqa: F401
+    load,  # noqa: F401
+    load_http,  # noqa: F401
+)
 from flatgeobuf.packedrtree import Rect
 
 
 def deserialize(
-    input: Union[BufferedIOBase, str, AsyncGenerator[IGeoJsonFeature, None]],
+    input: BufferedIOBase | str | AsyncGenerator[IGeoJsonFeature, None],
     rect: Rect | None = None,
     header_meta_fn: HeaderMetaFn | None = None,
-) -> Union[FeatureCollection, AsyncGenerator[IGeoJsonFeature, None]]:
+) -> Generator[IGeoJsonFeature, None, None] | AsyncGenerator[IGeoJsonFeature, None]:
     if isinstance(input, BufferedIOBase):
         return fc_deserialize(input, rect, header_meta_fn)
     elif isinstance(input, str):

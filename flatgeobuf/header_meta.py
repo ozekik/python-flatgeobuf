@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List
 
 from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.crs_meta import CrsMeta
@@ -12,8 +11,8 @@ from flatgeobuf.FlatGeobuf.Header import Header
 @dataclass
 class HeaderMeta:
     geometry_type: GeometryType
-    columns: List[ColumnMeta] | None
-    envelope: List[float] | None  # Float64Array
+    columns: list[ColumnMeta] | None
+    envelope: list[float] | None  # Float64Array
     features_count: int
     index_node_size: int
     crs: CrsMeta | None

@@ -1,42 +1,38 @@
-from abc import ABCMeta
 import json
+from abc import ABCMeta
+from collections.abc import Callable
 from struct import Struct
-from typing import Any, Callable, Dict, List, Optional, Union
-from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
+from typing import Any
 
 from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 from flatgeobuf.FlatGeobuf.Feature import Feature
-from flatgeobuf.header_meta import HeaderMeta
-
+from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.generic.geometry import ParsedGeometry, SimpleGeometry
+from flatgeobuf.header_meta import HeaderMeta
 
 
 class BaseFeature(metaclass=ABCMeta):
-    def get_geometry(self) -> Optional[SimpleGeometry]:
+    def get_geometry(self) -> SimpleGeometry | None:
         pass
 
     def get_properties(self) -> Any:
         pass
 
-    def set_properties(self, properties: Dict[str, Union[bool, int, str, Any]]) -> Any:
+    def set_properties(self, properties: dict[str, Any]) -> Any:
         pass
 
 
-CreateFeatureCallable = Callable[
-    [SimpleGeometry, Dict[str, Union[bool, int, str, Any]]], BaseFeature
-]
+CreateFeatureCallable = Callable[[SimpleGeometry, dict[str, Any]], BaseFeature]
 
-IProperties = Dict[str, Union[bool, int, str, Any]]
+IProperties = dict[str, Any]
 
 
 def from_feature(
     feature: Feature,
     header: HeaderMeta,
     create_geometry: Callable[[ParsedGeometry, GeometryType], SimpleGeometry],
-    create_feature: Callable[
-        [SimpleGeometry, Dict[str, Union[bool, int, str, Any]]], BaseFeature
-    ],
+    create_feature: Callable[[SimpleGeometry, dict[str, Any]], BaseFeature],
 ) -> BaseFeature:
     columns = header.columns
     geometry = feature.Geometry()
@@ -102,8 +98,8 @@ def parse_properties(
             ColumnType.Json,
             ColumnType.Binary,
         ):
-            end = read(_LENGTH)
-            end += offset
+            length = read(_LENGTH)
+            end = offset + length
             if end > len(data):
                 raise ValueError("Truncated property value")
             raw = bytes(data[offset:end])
