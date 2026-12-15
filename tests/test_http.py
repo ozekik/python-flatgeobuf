@@ -1,0 +1,61 @@
+import asyncio
+from threading import get_ident
+import pytest
+from flatgeobuf import HTTPReader, load_http
+from flatgeobuf.http_range_client import HttpRangeClient
+from test_scan import dataset
+
+
+@pytest.mark.parametrize("path", ["/full", "/ranges"])
+def test_http_scan(http_server, path):
+    base, files = http_server
+    files[path] = dataset(points=[1, 5])
+    headers = []
+    assert len(list(HTTPReader(base + path, header_meta_fn=headers.append))) == 2
+    assert len(headers) == 1
+    assert len(load_http(base + path, bbox=(0, 0, 2, 2)).features) == 1
+
+
+def test_async_http(http_server, monkeypatch):
+    base, files = http_server
+    files["/async"] = dataset(points=[1, 5])
+    headers = []
+    workers = []
+    original = HttpRangeClient.get_range
+
+    def record(*args):
+        workers.append(get_ident())
+        return original(*args)
+
+    monkeypatch.setattr(HttpRangeClient, "get_range", record)
+
+    async def run():
+        return [
+            f async for f in HTTPReader(base + "/async", header_meta_fn=headers.append)
+        ]
+
+    assert len(asyncio.run(run())) == 2
+    assert workers and get_ident() not in workers
+    assert len(headers) == 1
+
+
+def test_cache(http_server):
+    from flatgeobuf.http_range_client import BufferedHttpRangeClient
+
+    base, files = http_server
+    client = BufferedHttpRangeClient(base + "/countries")
+    client.get_range(4, 4, 32, "header")
+    assert client.get_range(8, 4, 4, "header") == files["/countries"][8:12]
+    assert client.http_client.requests_ever_made == 1
+
+
+def test_public_url():
+    import os
+
+    if not os.getenv("FGB_NETWORK_TESTS"):
+        pytest.skip("Set FGB_NETWORK_TESTS=1 to test the public dataset")
+    result = load_http(
+        "https://raw.githubusercontent.com/flatgeobuf/flatgeobuf/master/test/data/countries.fgb",
+        bbox=(-26.5699, 63.1191, -12.1087, 67.0137),
+    )
+    assert [f.properties["id"] for f in result.features] == ["ISL"]

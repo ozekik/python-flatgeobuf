@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import re
+import sys
 import urllib.request
+from urllib.error import HTTPError
 from logging import getLogger
 
 logger = getLogger(__name__)
@@ -75,32 +79,49 @@ class HttpRangeClient:
         self.requests_ever_made = 0
         self.bytes_ever_requested = 0
 
+        self._full: bytes | None = None
+
     async def get_range_async(self, begin: int, length: int, purpose: str) -> bytes:
-        # TODO: Use aiohttp
-        # raise NotImplementedError()
-        self.requests_ever_made += 1
-        self.bytes_ever_requested += length
-
-        range_header = f"bytes={begin}-{begin + length - 1}"
-        headers = {
-            "Range": range_header,
-        }
-
-        req = urllib.request.Request(self.url, headers=headers)
-        response = urllib.request.urlopen(req)
-
-        return response.read()
+        # Pyodide's patched urllib runs on the browser thread.
+        if sys.platform == "emscripten":
+            return self.get_range(begin, length, purpose)
+        return await asyncio.to_thread(self.get_range, begin, length, purpose)
 
     def get_range(self, begin: int, length: int, purpose: str) -> bytes:
+        if self._full is not None:
+            return self._full[begin : begin + length]
         self.requests_ever_made += 1
         self.bytes_ever_requested += length
-
-        range_header = f"bytes={begin}-{begin + length - 1}"
-        headers = {
-            "Range": range_header,
-        }
-
-        req = urllib.request.Request(self.url, headers=headers)
-        response = urllib.request.urlopen(req)
-
-        return response.read()
+        end = begin + length - 1
+        req = urllib.request.Request(
+            self.url, headers={"Range": f"bytes={begin}-{end}"}
+        )
+        try:
+            response = urllib.request.urlopen(req)
+        except HTTPError as exc:
+            # A scan with no declared feature count probes exactly at EOF.
+            if (
+                exc.code == 416
+                and exc.headers.get("Content-Range") == f"bytes */{begin}"
+            ):
+                exc.close()
+                return b""
+            raise
+        with response:
+            if response.status == 200:
+                self._full = response.read()
+                return self._full[begin : begin + length]
+            match = re.fullmatch(
+                r"bytes (\d+)-(\d+)/(?:\d+|\*)",
+                response.headers.get("Content-Range", ""),
+                re.I,
+            )
+            if response.status != 206 or not match:
+                raise ValueError("Expected HTTP partial content")
+            first, last = map(int, match.groups())
+            if first != begin or not first <= last <= end:
+                raise ValueError("Unexpected HTTP range")
+            data = response.read()
+            if len(data) != last - first + 1:
+                raise ValueError("Incomplete HTTP range")
+            return data

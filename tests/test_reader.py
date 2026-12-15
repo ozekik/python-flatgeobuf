@@ -1,6 +1,7 @@
 from unittest import IsolatedAsyncioTestCase, TestCase
 
 import geojson
+import pytest
 
 from flatgeobuf.geojson.reader import (
     HTTPReader,
@@ -10,33 +11,32 @@ from flatgeobuf.geojson.reader import (
     load_http_async,
 )
 
-FGB_URL = "https://raw.githubusercontent.com/flatgeobuf/flatgeobuf/master/test/data/countries.fgb"
 
-
+@pytest.mark.usefixtures("countries_url")
 class TestAsyncReader(IsolatedAsyncioTestCase):
     def setUp(self):
         with open("tests/data/countries.geojson", "r") as f:
             self.COUNTRIES_GEOJSON = geojson.load(f)
 
     async def test_load_http_async(self):
-        result = await load_http_async(FGB_URL)
+        result = await load_http_async(self.url)
         self.assertDictEqual(result, self.COUNTRIES_GEOJSON)
 
     async def test_load_http_async_bbox(self):
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
-        result = await load_http_async(FGB_URL, bbox=bbox)
+        result = await load_http_async(self.url, bbox=bbox)
         ids = [feat.properties["id"] for feat in result.features]
         self.assertListEqual(ids, ["ISL"])
 
     async def test_http_reader_async(self):
-        reader = HTTPReader(FGB_URL)
+        reader = HTTPReader(self.url)
         features = []
         async for feature in reader:
             features.append(feature)
         self.assertListEqual(features, self.COUNTRIES_GEOJSON.features)
 
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
-        reader = HTTPReader(FGB_URL, bbox=bbox)
+        reader = HTTPReader(self.url, bbox=bbox)
         features = []
         async for feature in reader:
             features.append(feature)
@@ -44,6 +44,7 @@ class TestAsyncReader(IsolatedAsyncioTestCase):
         self.assertListEqual(ids, ["ISL"])
 
 
+@pytest.mark.usefixtures("countries_url")
 class TestReader(TestCase):
     def setUp(self):
         with open("tests/data/countries.geojson", "r") as f:
@@ -65,14 +66,14 @@ class TestReader(TestCase):
         self.assertListEqual(ids, ["ISL"])
 
     def test_load_http(self):
-        result = load_http(FGB_URL)
+        result = load_http(self.url)
 
         self.assertDictEqual(result, self.COUNTRIES_GEOJSON)
 
     def test_load_http_bbox(self):
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
 
-        result = load_http(FGB_URL, bbox=bbox)
+        result = load_http(self.url, bbox=bbox)
 
         ids = [feat.properties["id"] for feat in result.features]
         self.assertListEqual(ids, ["ISL"])
@@ -103,7 +104,7 @@ class TestReader(TestCase):
     def test_http_reader(self):
         features = []
 
-        reader = HTTPReader(FGB_URL)
+        reader = HTTPReader(self.url)
 
         for feature in reader:
             features.append(feature)
@@ -113,7 +114,7 @@ class TestReader(TestCase):
         features = []
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
 
-        reader = HTTPReader(FGB_URL, bbox=bbox)
+        reader = HTTPReader(self.url, bbox=bbox)
 
         for feature in reader:
             features.append(feature)
