@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-import math
+from struct import Struct
+
+_NODE = Struct("<4dQ")
+_OFFSET = Struct("<Q")
 from logging import getLogger
 from typing import (
     Annotated,
@@ -26,13 +29,9 @@ SearchResult = Tuple[int, int, Union[int, None]]
 
 
 def calc_tree_size(num_items: int, node_size: int) -> int:
-    node_size = min(max(int(node_size), 2), 65535)
-    n = num_items
-    num_nodes = n
-    while n != 1:
-        n = math.ceil(n / node_size)
-        num_nodes += n
-    return num_nodes * NODE_ITEM_BYTE_LEN
+    if not num_items or not node_size:
+        return 0
+    return generate_level_bounds(num_items, node_size)[0][1] * NODE_ITEM_BYTE_LEN
 
 
 def generate_level_bounds(num_items: int, node_size: int) -> List[Tuple[int, int]]:
@@ -44,8 +43,8 @@ def generate_level_bounds(num_items: int, node_size: int) -> List[Tuple[int, int
     n = num_items
     num_nodes = n
     level_num_nodes = [n]
-    while n != 1:
-        n = math.ceil(n / node_size)
+    while n > 1 or len(level_num_nodes) == 1:
+        n = (n + node_size - 1) // node_size
         num_nodes += n
         level_num_nodes.append(n)
 
@@ -94,7 +93,7 @@ class PackedRTree:
         self.min_x, self.min_y, self.max_x, self.max_y = rect
         self.level_bounds = generate_level_bounds(num_items, node_size)
         self.first_leaf_node_idx = self.level_bounds[0][0]
-        self.root_node_range = NodeRange((0, 1), len(self.level_bounds) - 1)
+        self.root_node_range = NodeRange((0, 0), len(self.level_bounds) - 1)
 
         self.queue = [self.root_node_range]
 
@@ -110,6 +109,7 @@ class PackedRTree:
         _node_range_end_idx = self.node_range.end_node_idx()
         level_bound = self.level_bounds[self.node_range.level()][1]
         node_idx = min(_node_range_end_idx + self.node_size, level_bound)
+        self.search_end = node_idx
         if self.is_leaf_node and node_idx < level_bound:
             # We can infer the length of *this* feature by getting the start of the *next*
             # feature, so we get an extra node.
@@ -126,46 +126,23 @@ class PackedRTree:
         node_idx_in_data_view = node_idx - self.node_range_start_idx
         data_view_byte_start = node_idx_in_data_view * NODE_ITEM_BYTE_LEN
 
-        # TODO: Enforce little endian
+        xmin, ymin, xmax, ymax, offset = _NODE.unpack_from(
+            self.data_view, data_view_byte_start
+        )
         if (
-            self.max_x
-            < self.data_view[data_view_byte_start : data_view_byte_start + 8].cast("d")[
-                0
-            ]
+            self.max_x < xmin
+            or self.max_y < ymin
+            or self.min_x > xmax
+            or self.min_y > ymax
         ):
-            return
-        if (
-            self.max_y
-            < self.data_view[data_view_byte_start + 8 : data_view_byte_start + 16].cast(
-                "d"
-            )[0]
-        ):
-            return
-        if (
-            self.min_x
-            > self.data_view[
-                data_view_byte_start + 16 : data_view_byte_start + 24
-            ].cast("d")[0]
-        ):
-            return
-        if (
-            self.min_y
-            > self.data_view[
-                data_view_byte_start + 24 : data_view_byte_start + 32
-            ].cast("d")[0]
-        ):
-            return
-
-        offset = self.data_view[
-            data_view_byte_start + 32 : data_view_byte_start + 40
-        ].cast("q")[0]
+            return None
 
         if self.is_leaf_node:
             feature_byte_offset = offset
             feature_length = None
-            if node_idx < self.num_items - 1:
+            if node_idx + 1 < self.level_bounds[0][1]:
                 next_pos = (node_idx_in_data_view + 1) * NODE_ITEM_BYTE_LEN
-                next_offset = self.data_view[next_pos + 32 : next_pos + 40].cast("q")[0]
+                next_offset = _OFFSET.unpack_from(self.data_view, next_pos + 32)[0]
                 feature_length = next_offset - feature_byte_offset
             feature_idx = node_idx - self.first_leaf_node_idx
             return (feature_byte_offset, feature_idx, feature_length)
@@ -187,7 +164,7 @@ class PackedRTree:
             return
 
         new_node_range = NodeRange(
-            (first_child_node_idx, first_child_node_idx + 1),
+            (first_child_node_idx, first_child_node_idx),
             self.node_range.level() - 1,
         )
 
@@ -215,7 +192,7 @@ class PackedRTree:
 
             self.data_view = memoryview(buffer)
 
-            for node_idx in range(self.node_range_start_idx, self.node_range_end_idx):
+            for node_idx in range(self.node_range_start_idx, self.search_end):
                 iteration = self.iterate(node_idx)
                 if iteration:
                     yield iteration
@@ -233,7 +210,7 @@ class PackedRTree:
 
             self.data_view = memoryview(buffer)
 
-            for node_idx in range(self.node_range_start_idx, self.node_range_end_idx):
+            for node_idx in range(self.node_range_start_idx, self.search_end):
                 iteration = self.iterate(node_idx)
                 if iteration:
                     yield iteration
