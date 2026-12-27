@@ -28,6 +28,13 @@ dev = [
     { include-group = "test" },
     "unasyncd>=0.10.1,<0.11",
 ]
+docs = [
+    "myst-parser>=5.2.1",
+    "sphinx>=9.0.4",
+    "sphinx-autobuild>=2025.8.25",
+    "sphinx-book-theme>=1.4.0",
+    "sphinx-copybutton>=0.5.2",
+]
 
 [tool.coverage.run]
 relative_files = true
