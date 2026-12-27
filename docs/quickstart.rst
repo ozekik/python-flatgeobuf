@@ -62,4 +62,5 @@ In a notebook with top-level ``await``, you can also use the async interfaces.
 
 .. note::
 
-   The async interfaces currently perform blocking HTTP requests.
+   CPython runs HTTP requests in worker threads. On Pyodide, patched
+   urllib runs on the browser thread.

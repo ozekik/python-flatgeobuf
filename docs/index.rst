@@ -15,3 +15,5 @@
 
    loaders
    readers
+   options
+   writers
