@@ -1,5 +1,7 @@
 from unittest import IsolatedAsyncioTestCase, TestCase
 
+# The reference file stores coordinates rounded to six decimals.
+
 import geojson
 import pytest
 
@@ -20,7 +22,9 @@ class TestAsyncReader(IsolatedAsyncioTestCase):
 
     async def test_load_http_async(self):
         result = await load_http_async(self.url)
-        self.assertDictEqual(result, self.COUNTRIES_GEOJSON)
+        self.assertDictEqual(
+            geojson.loads(geojson.dumps(result)), self.COUNTRIES_GEOJSON
+        )
 
     async def test_load_http_async_bbox(self):
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
@@ -33,7 +37,9 @@ class TestAsyncReader(IsolatedAsyncioTestCase):
         features = []
         async for feature in reader:
             features.append(feature)
-        self.assertListEqual(features, self.COUNTRIES_GEOJSON.features)
+        self.assertListEqual(
+            geojson.loads(geojson.dumps(features)), self.COUNTRIES_GEOJSON.features
+        )
 
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
         reader = HTTPReader(self.url, bbox=bbox)
@@ -53,7 +59,9 @@ class TestReader(TestCase):
         with open("tests/data/countries.fgb", "rb") as f:
             result = load(f)
 
-        self.assertDictEqual(result, self.COUNTRIES_GEOJSON)
+        self.assertDictEqual(
+            geojson.loads(geojson.dumps(result)), self.COUNTRIES_GEOJSON
+        )
 
     def test_load_bbox(self):
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
@@ -68,7 +76,9 @@ class TestReader(TestCase):
     def test_load_http(self):
         result = load_http(self.url)
 
-        self.assertDictEqual(result, self.COUNTRIES_GEOJSON)
+        self.assertDictEqual(
+            geojson.loads(geojson.dumps(result)), self.COUNTRIES_GEOJSON
+        )
 
     @pytest.mark.usefixtures("countries_url")
     def test_load_http_bbox(self):
@@ -88,7 +98,9 @@ class TestReader(TestCase):
             for feature in reader:
                 features.append(feature)
 
-        self.assertListEqual(features, self.COUNTRIES_GEOJSON.features)
+        self.assertListEqual(
+            geojson.loads(geojson.dumps(features)), self.COUNTRIES_GEOJSON.features
+        )
 
         features = []
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
@@ -111,7 +123,9 @@ class TestReader(TestCase):
         for feature in reader:
             features.append(feature)
 
-        self.assertListEqual(features, self.COUNTRIES_GEOJSON.features)
+        self.assertListEqual(
+            geojson.loads(geojson.dumps(features)), self.COUNTRIES_GEOJSON.features
+        )
 
         features = []
         bbox = (-26.5699, 63.1191, -12.1087, 67.0137)

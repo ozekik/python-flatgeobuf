@@ -31,3 +31,21 @@ def test_multi_polygon():
     polygon = geometry(GeometryType.Polygon, [v for p in ring for v in p], ends=[4])
     multi = geometry(GeometryType.MultiPolygon, parts=[polygon])
     assert from_geometry(multi, GeometryType.Unknown).coordinates == [[ring]]
+
+
+def test_parse_parts():
+    from geojson import MultiLineString, MultiPolygon
+    from flatgeobuf.geojson.geometry import parse_geometry
+
+    ring = [[0, 0], [1, 0], [1, 1], [0, 0]]
+    assert parse_geometry(MultiLineString([ring, ring]))["ends"] == [4, 8]
+    assert parse_geometry(MultiPolygon([[ring]]))["parts"][0]["xy"] == [
+        0,
+        0,
+        1,
+        0,
+        1,
+        1,
+        0,
+        0,
+    ]

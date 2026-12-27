@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import cast
+from itertools import accumulate
 
 from geojson import (
     GeometryCollection,
@@ -33,7 +33,6 @@ def parse_geometry(
     ends = None
     parts = None
     type = to_geometry_type(geometry.type)
-    end = 0
     if geometry.type == "Point":
         flat(cs, xy, z)
     elif geometry.type in ["MultiPoint", "LineString"]:
@@ -42,13 +41,10 @@ def parse_geometry(
         css = cs
         flat(css, xy, z)
         if len(css) > 1:
-            ends = [end + len(c) for c in css]
+            ends = list(accumulate(map(len, css)))
     elif geometry.type == "MultiPolygon":
         csss = cs
-        geometries = [
-            cast(Polygon, {"type": "Polygon", "coordinates": coordinates})
-            for coordinates in csss
-        ]
+        geometries = [Polygon(coordinates) for coordinates in csss]
         parts = [parse_geometry(geometry) for geometry in geometries]
 
     parsed_geometry: ParsedGeometry = {
@@ -105,7 +101,11 @@ def to_geojson_coordinates(geometry: Geometry, type: GeometryType):
     z = geometry.ZAsNumpy()
     z = z.tolist() if not (isinstance(z, int) and z == 0) else None
 
+    if len(xy) % 2 or (z is not None and len(z) != len(xy) // 2):
+        raise ValueError("Invalid coordinate lengths")
     if type == GeometryType.Point:
+        if len(xy) != 2:
+            raise ValueError("Invalid point coordinates")
         a = list(xy)
         if z:
             a.append(z[0])
@@ -115,6 +115,10 @@ def to_geojson_coordinates(geometry: Geometry, type: GeometryType):
     elif type in [GeometryType.MultiLineString, GeometryType.Polygon]:
         ends = geometry.EndsAsNumpy()
         ends = ends.tolist() if not (isinstance(ends, int) and ends == 0) else None
+        if ends and (
+            ends[-1] != len(xy) // 2 or any(a >= b for a, b in zip([0] + ends, ends))
+        ):
+            raise ValueError("Invalid geometry ends")
         return extract_parts(xy, z, ends)
 
 
@@ -140,13 +144,19 @@ def from_geometry(geometry: Geometry, header_type: GeometryType):
         for i in range(geometry.PartsLength()):
             geometries.append(from_geometry(geometry.Parts(i), GeometryType.Polygon))
 
-        return MultiPolygon([g["coordinates"] for g in geometries])
+        coordinates = [g.coordinates for g in geometries]
+    else:
+        if type not in _CLASSES:
+            raise ValueError(f"Unsupported geometry type {type}")
+        coordinates = to_geojson_coordinates(geometry, type)
 
-    coordinates = to_geojson_coordinates(geometry, type)
+    # The geojson constructor rounds coordinates to six decimal places.
+    result = _CLASSES[type]()
+    result["coordinates"] = coordinates
+    return result
 
-    # NOTE: Modified
-    geometry_type = next(filter(lambda x: x[1] == type, GeometryType.__dict__.items()))[
-        0
-    ]
 
-    return {"type": geometry_type, "coordinates": coordinates}
+_CLASSES = {
+    getattr(GeometryType, cls.__name__): cls
+    for cls in (Point, MultiPoint, LineString, MultiLineString, Polygon, MultiPolygon)
+}

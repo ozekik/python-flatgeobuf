@@ -1,32 +1,24 @@
+from math import isfinite
+
 from geojson import Feature
+from shapely.geometry import box, shape
+from shapely.prepared import prep
 
 from flatgeobuf.packedrtree import Rect
 
-try:
-    import shapely.geometry
-    import shapely.prepared
-except ImportError:
-    shapely = None
 
-
-# NOTE: Assuming GeoJSON
 class BBoxFilter:
     def __init__(self, bbox: Rect):
-        if shapely is None:
-            return
-
-        prep_bbox = shapely.prepared.prep(shapely.geometry.box(*bbox, ccw=True))
-        self.prep_bbox = prep_bbox
+        if (
+            len(bbox) != 4
+            or not all(map(isfinite, bbox))
+            or bbox[0] > bbox[2]
+            or bbox[1] > bbox[3]
+        ):
+            raise ValueError("Invalid bbox")
+        self.prep_bbox = prep(box(*bbox))
 
     def has_intersection(self, feature: Feature) -> bool:
-        """Check if a feature intersects with a bbox."""
-
-        # NOTE: If shapely is not installed, we assume that the feature intersects
-        if shapely is None:
-            return True
-
-        if feature.geometry is None:
-            return False
-        shape = shapely.geometry.shape(feature.geometry)
-
-        return self.prep_bbox.intersects(shape)
+        return feature.geometry is not None and self.prep_bbox.intersects(
+            shape(feature.geometry)
+        )

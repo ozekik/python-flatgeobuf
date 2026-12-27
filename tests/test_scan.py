@@ -62,3 +62,16 @@ def test_patch_level(patch):
 def test_invalid_magic(prefix):
     with pytest.raises(ValueError, match="Not a FlatGeobuf"):
         load(BytesIO(prefix + dataset()[7:]))
+
+
+def test_precision():
+    x = 1.0000004
+    result = load(BytesIO(dataset(points=[x])), bbox=(1.0000003, 1, 2, 2))
+    assert result.features[0].geometry.coordinates == [x, x]
+
+
+@pytest.mark.parametrize("bbox", [[], (2, 2, 0, 0), (0, 0, float("nan"), 1)])
+@pytest.mark.parametrize("indexed", [True, False])
+def test_bad_bbox(bbox, indexed):
+    with pytest.raises(ValueError, match="bbox"):
+        load(BytesIO(dataset(1, indexed, [1])), bbox=bbox)

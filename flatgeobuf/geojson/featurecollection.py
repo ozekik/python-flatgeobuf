@@ -26,7 +26,7 @@ def deserialize(
 ) -> Generator[Feature, None, None]:
     """Deserialize a FlatGeobuf byte stream to a GeoJSON FeatureCollection."""
 
-    if rect:
+    if rect is not None:
         bbox_filter = BBoxFilter(rect)
         for feature in generic_deserialize(data, rect, from_feature, header_meta_fn):
             if bbox_filter.has_intersection(feature):
@@ -49,7 +49,7 @@ async def deserialize_http_async(
 ) -> AsyncGenerator[Feature, None]:
     """Deserialize a FlatGeobuf HTTP resource to a GeoJSON FeatureCollection."""
 
-    if rect:
+    if rect is not None:
         bbox_filter = BBoxFilter(rect)
         async for feature in generic_deserialize_http_async(
             url, rect, from_feature, header_meta_fn
@@ -68,7 +68,7 @@ def deserialize_http(
 ) -> Generator[Feature, None, None]:
     """Deserialize a FlatGeobuf HTTP resource to a GeoJSON FeatureCollection."""
 
-    if rect:
+    if rect is not None:
         bbox_filter = BBoxFilter(rect)
         for feature in generic_deserialize_http(
             url, rect, from_feature, header_meta_fn
