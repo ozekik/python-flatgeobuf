@@ -1,87 +1,49 @@
 from __future__ import annotations
 
-from asyncio import StreamReader
-from collections.abc import AsyncGenerator, Generator
-from io import BufferedIOBase
-
-from geojson import Feature
+from functools import partial
 
 from flatgeobuf.bbox_filter import BBoxFilter
-from flatgeobuf.generic import HeaderMetaFn
-from flatgeobuf.generic.featurecollection import deserialize as generic_deserialize
-from flatgeobuf.generic.featurecollection import (
-    deserialize_http as generic_deserialize_http,
-)
-from flatgeobuf.generic.featurecollection import (
-    deserialize_http_async as generic_deserialize_http_async,
-)
-from flatgeobuf.geojson.feature import from_feature
-from flatgeobuf.http_range_client import HttpRangeClient
-from flatgeobuf.packedrtree import Rect
+from flatgeobuf.generic import featurecollection as generic
+from flatgeobuf.geojson.feature import SKIP, from_feature
 
 
-def deserialize(
-    data: BufferedIOBase,
-    rect: Rect | None = None,
-    header_meta_fn: HeaderMetaFn | None = None,
-) -> Generator[Feature, None, None]:
-    """Deserialize a FlatGeobuf byte stream to a GeoJSON FeatureCollection."""
-
-    if rect is not None:
-        bbox_filter = BBoxFilter(rect)
-        for feature in generic_deserialize(data, rect, from_feature, header_meta_fn):
-            if bbox_filter.has_intersection(feature):
-                yield feature
-    else:
-        for feature in generic_deserialize(data, rect, from_feature, header_meta_fn):
-            yield feature
+def converter(rect, columns=None, predicate="intersects", as_shapely=False):
+    if predicate not in ("intersects", "bbox"):
+        raise ValueError("Unknown spatial predicate")
+    if isinstance(columns, str):
+        raise TypeError("columns must be a collection of names")
+    return partial(
+        from_feature,
+        spatial=BBoxFilter(rect) if rect is not None else None,
+        selected=None if columns is None else frozenset(columns),
+        predicate=predicate,
+        as_shapely=as_shapely,
+    )
 
 
-async def deserialize_stream(
-    stream: StreamReader, header_meta_fn: HeaderMetaFn | None = None
-) -> AsyncGenerator[Feature, None]:
-    """Deserialize a FlatGeobuf async byte stream to a GeoJSON FeatureCollection."""
-
-    raise NotImplementedError()
-
-
-async def deserialize_http_async(
-    url: str | HttpRangeClient,
-    rect: Rect | None = None,
-    header_meta_fn: HeaderMetaFn | None = None,
-) -> AsyncGenerator[Feature, None]:
-    """Deserialize a FlatGeobuf HTTP resource to a GeoJSON FeatureCollection."""
-
-    if rect is not None:
-        bbox_filter = BBoxFilter(rect)
-        async for feature in generic_deserialize_http_async(
-            url, rect, from_feature, header_meta_fn
-        ):
-            if bbox_filter.has_intersection(feature):
-                yield feature
-    else:
-        async for feature in generic_deserialize_http_async(
-            url, rect, from_feature, header_meta_fn
-        ):
-            yield feature
+def deserialize(data, rect=None, header_meta_fn=None, **options):
+    convert = converter(rect, **options)
+    for item in generic.deserialize(data, rect, convert, header_meta_fn):
+        if item is not SKIP:
+            yield item
 
 
-def deserialize_http(
-    url: str | HttpRangeClient,
-    rect: Rect | None = None,
-    header_meta_fn: HeaderMetaFn | None = None,
-) -> Generator[Feature, None, None]:
-    """Deserialize a FlatGeobuf HTTP resource to a GeoJSON FeatureCollection."""
+def deserialize_http(url, rect=None, header_meta_fn=None, **options):
+    convert = converter(rect, **options)
+    for item in generic.deserialize_http(url, rect, convert, header_meta_fn):
+        if item is not SKIP:
+            yield item
 
-    if rect is not None:
-        bbox_filter = BBoxFilter(rect)
-        for feature in generic_deserialize_http(
-            url, rect, from_feature, header_meta_fn
-        ):
-            if bbox_filter.has_intersection(feature):
-                yield feature
-    else:
-        for feature in generic_deserialize_http(
-            url, rect, from_feature, header_meta_fn
-        ):
-            yield feature
+
+async def deserialize_http_async(url, rect=None, header_meta_fn=None, **options):
+    convert = converter(rect, **options)
+    async for item in generic.deserialize_http_async(
+        url, rect, convert, header_meta_fn
+    ):
+        if item is not SKIP:
+            yield item
+
+
+async def deserialize_stream(stream, header_meta_fn=None):
+    async for item in generic.deserialize_stream(stream, from_feature, header_meta_fn):
+        yield item

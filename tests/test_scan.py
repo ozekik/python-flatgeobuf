@@ -79,6 +79,7 @@ def test_bad_bbox(bbox, indexed):
 
 def test_first_feature_read_ahead(monkeypatch):
     from pathlib import Path
+
     from flatgeobuf import Reader, http_reader
 
     class Trace(BytesIO):
@@ -96,3 +97,17 @@ def test_first_feature_read_ahead(monkeypatch):
     assert next(iter(reader)) == first
     assert sum(sizes) < len(data)
     assert list(reader) == list(Reader(BytesIO(data)))
+
+
+def test_project_and_inspect():
+    from pathlib import Path
+
+    from flatgeobuf import Reader, inspect
+
+    path = Path("tests/data/countries.fgb")
+    assert inspect(path).features_count == 179
+    features = load(path, columns=["id"], limit=2).features
+    assert len(features) == 2
+    assert list(features[0].properties) == ["id"]
+    assert not next(iter(Reader(path, columns=[]))).properties
+    assert len(list(Reader(path, limit=2).geometries())) == 2

@@ -68,9 +68,11 @@ _LENGTH = Struct("<I")
 
 
 def parse_properties(
-    feature: Feature, columns: list[ColumnMeta] | None = None
+    feature: Feature,
+    columns: list[ColumnMeta] | None = None,
+    selected: frozenset[str] | None = None,
 ) -> dict[str, Any]:
-    if not feature.PropertiesLength():
+    if selected == frozenset() or not feature.PropertiesLength():
         return {}
     if feature.ColumnsLength():
         columns = read_columns(feature)
@@ -93,8 +95,14 @@ def parse_properties(
         if index >= len(columns):
             raise ValueError("Invalid property column index")
         column = columns[index]
+        include = selected is None or column.name in selected
         kind = column.type
         if kind in _NUMERIC:
+            if not include:
+                offset += _NUMERIC[kind].size
+                if offset > len(data):
+                    raise ValueError("Truncated property")
+                continue
             value = read(_NUMERIC[kind])
         elif kind in (
             ColumnType.String,
@@ -106,6 +114,9 @@ def parse_properties(
             end = offset + length
             if end > len(data):
                 raise ValueError("Truncated property value")
+            if not include:
+                offset = end
+                continue
             raw = bytes(data[offset:end])
             offset = end
             value = raw if kind == ColumnType.Binary else raw.decode()

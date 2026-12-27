@@ -16,7 +16,8 @@ class BBoxFilter:
             or bbox[1] > bbox[3]
         ):
             raise ValueError("Invalid bbox")
-        self.prep_bbox = prep(box(*bbox))
+        self.box = box(*bbox)
+        self.prep_bbox = prep(self.box)
 
     def has_intersection(self, feature: Feature) -> bool:
         return feature.geometry is not None and self.prep_bbox.intersects(

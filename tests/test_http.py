@@ -101,3 +101,14 @@ def test_retry(monkeypatch, http_server):
     options = HTTPOptions(timeout=3, headers={"X-Test": "ok"}, retries=1)
     assert len(load_http(base + "/full", options=options).features) == 1
     assert calls == [("ok", 3)] * 2
+
+
+def test_http_projection(http_server):
+    from flatgeobuf import inspect_http, load_http_async
+
+    url = http_server[0] + "/countries"
+    assert inspect_http(url).features_count == 179
+    opts = dict(columns=["id"], limit=1, bbox=(-26.5699, 63.1191, -12.1087, 67.0137))
+    result = load_http(url, **opts)
+    assert [f.properties for f in result.features] == [{"id": "ISL"}]
+    assert asyncio.run(load_http_async(url, **opts)) == result
