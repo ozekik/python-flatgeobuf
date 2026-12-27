@@ -191,7 +191,6 @@ print(data)
 ## Roadmap
 
 - [x] Read FlatGeobuf
-  - [ ] Read top-level (`FeatureCollection`) properties
 - [ ] Write FlatGeobuf
 - [ ] Deploy JuptyerLite examples
 - [ ] Rewrite some parts in Rust? (parcked R-tree, geometry intersection)
