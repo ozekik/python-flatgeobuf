@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.crs_meta import CrsMeta
+from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.FlatGeobuf.Header import Header
 
@@ -19,20 +20,21 @@ class HeaderMeta:
     title: str | None
     description: str | None
     metadata: str | None
+    name: str | None = None
+    has_z: bool = False
+    has_m: bool = False
+    has_t: bool = False
+    has_tm: bool = False
 
 
 def _text(value: bytes | None) -> str | None:
     return value.decode() if value is not None else None
 
 
-def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
-    header = Header.GetRootAsHeader(bb, 0)
-    features_count = header.FeaturesCount()
-    index_node_size = header.IndexNodeSize()
-
+def read_columns(source: Header | Feature) -> list[ColumnMeta]:
     columns = []
-    for j in range(header.ColumnsLength()):
-        column = header.Columns(j)
+    for j in range(source.ColumnsLength()):
+        column = source.Columns(j)
         if not column:
             raise ValueError("Column unexpectedly missing")
         # NOTE: FlatBuf returns bytes, not str
@@ -51,8 +53,16 @@ def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
                 nullable=column.Nullable(),
                 unique=column.Unique(),
                 primary_key=column.PrimaryKey(),
+                metadata=_text(column.Metadata()),
             )
         )
+    return columns
+
+
+def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
+    header = Header.GetRootAsHeader(bb, 0)
+    features_count = header.FeaturesCount()
+    index_node_size = header.IndexNodeSize()
 
     crs = header.Crs()
     crs_meta = None
@@ -68,7 +78,12 @@ def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
 
     header_meta = HeaderMeta(
         geometry_type=header.GeometryType(),
-        columns=columns,
+        columns=read_columns(header),
+        name=_text(header.Name()),
+        has_z=header.HasZ(),
+        has_m=header.HasM(),
+        has_t=header.HasT(),
+        has_tm=header.HasTm(),
         envelope=header.EnvelopeAsNumpy().tolist() if header.EnvelopeLength() else None,
         features_count=features_count,
         index_node_size=index_node_size,

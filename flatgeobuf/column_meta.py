@@ -15,3 +15,4 @@ class ColumnMeta:
     nullable: bool = False
     unique: bool = False
     primary_key: bool = False
+    metadata: str | None = None
