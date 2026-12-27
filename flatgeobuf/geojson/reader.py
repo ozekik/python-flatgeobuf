@@ -78,6 +78,16 @@ class _Query:
     def __iter__(self):
         return self._iterate(False)
 
+    def iter_batches(self, batch_size: int = 65536):
+        from flatgeobuf.interop import iter_batches
+
+        return iter_batches(self, batch_size)
+
+    def to_geopandas(self):
+        from flatgeobuf.interop import to_geopandas
+
+        return to_geopandas(self)
+
     def geometries(self):
         """Yield Shapely geometries, including None for null geometries."""
         return self._iterate(True)

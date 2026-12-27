@@ -13,7 +13,7 @@ class BufferedFileRangeClient:
         self.buffer = bytearray()
         self.head = 0
 
-        if isinstance(source, BufferedIOBase):
+        if hasattr(source, "read") and hasattr(source, "seek"):
             self.file_client = FileRangeClient(source)
         elif isinstance(source, FileRangeClient):
             self.file_client = source
