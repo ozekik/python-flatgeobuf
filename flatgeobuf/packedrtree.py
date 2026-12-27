@@ -142,8 +142,8 @@ class PackedRTree:
                 next_pos = (node_idx_in_data_view + 1) * NODE_ITEM_BYTE_LEN
                 next_offset = _OFFSET.unpack_from(self.data_view, next_pos + 32)[0]
                 feature_length = next_offset - feature_byte_offset
-                if feature_length <= 0:
-                    raise InvalidIndexError("Non-increasing feature offsets")
+                if feature_length < 12:
+                    raise InvalidIndexError("Invalid feature offsets")
             if node_idx == self.first_leaf_node_idx and offset != 0:
                 raise InvalidIndexError("Invalid first feature offset")
             feature_idx = node_idx - self.first_leaf_node_idx

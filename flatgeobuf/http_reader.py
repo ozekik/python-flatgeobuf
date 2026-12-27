@@ -132,18 +132,24 @@ class RangeReader:
         last, length = batch[-1]
         prefetch = min(last + length - batch[0][0], self.config.max_batch_bytes)
         client = self.build_feature_client()
-        for offset, _ in batch:
-            yield self.read_feature(client, offset, prefetch)
+        for offset, span in batch:
+            yield self.read_feature(client, offset, prefetch, span)
             prefetch = 0
 
     def read_feature(
-        self, feature_client, feature_offset: int, min_feature_req_length: int
+        self,
+        feature_client,
+        feature_offset: int,
+        min_feature_req_length: int,
+        span: int = 4,
     ) -> Feature:
         offset = self.length_before_features() + feature_offset
         prefix = feature_client.get_range(
             offset, 4, min_feature_req_length, "feature length"
         )
         size = self._feature_size(prefix)
+        if span != 4 and size + 4 != span:
+            raise InvalidIndexError("Feature size does not match index")
         data = feature_client.get_range(offset + 4, size, 0, "feature data")
         return decode_feature(data, size)
 
