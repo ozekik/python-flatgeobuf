@@ -4,7 +4,7 @@ from asyncio import StreamReader
 from collections.abc import AsyncGenerator, Callable, Generator
 from io import BufferedIOBase
 from logging import getLogger
-from typing import Any
+from typing import TypeVar
 
 from flatgeobuf.async_http_reader import (
     AsyncHTTPReader,
@@ -13,7 +13,6 @@ from flatgeobuf.async_http_reader import (
 )
 from flatgeobuf.file_reader import FileReader
 from flatgeobuf.FlatGeobuf.Feature import Feature
-from flatgeobuf.generic.feature import BaseFeature
 from flatgeobuf.header_meta import HeaderMeta
 from flatgeobuf.http_range_client import HttpRangeClient
 from flatgeobuf.http_reader import ForwardClient as SyncForwardClient
@@ -22,18 +21,19 @@ from flatgeobuf.packedrtree import Rect
 
 logger = getLogger(__name__)
 
-FromFeatureFn = Callable[[Feature, HeaderMeta], BaseFeature]
+T = TypeVar("T")
+FromFeatureFn = Callable[[Feature, HeaderMeta], T]
 HeaderMetaFn = Callable[[HeaderMeta], None]
 
 
 def deserialize(
     data: BufferedIOBase,
     rect: Rect | None,
-    from_feature: FromFeatureFn,
+    from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,
-) -> Generator[Any, None, None]:
-    """Deserialize a FlatGeobuf byte stream to a list of BaseFeature."""
+) -> Generator[T, None, None]:
+    """Deserialize a FlatGeobuf byte stream one feature at a time."""
 
     if not hasattr(data, "seekable") or data.seekable():
         reader = FileReader.load(data)
@@ -56,11 +56,11 @@ def deserialize(
 
 async def deserialize_stream(
     stream: StreamReader,
-    from_feature: FromFeatureFn,
+    from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,
-) -> AsyncGenerator[Any, None]:
-    """Deserialize a FlatGeobuf async byte stream to a list of BaseFeature."""
+) -> AsyncGenerator[T, None]:
+    """Deserialize a FlatGeobuf async byte stream one feature at a time."""
 
     reader = await AsyncRangeReader._open(ForwardClient(stream))
     if config is not None:
@@ -74,11 +74,11 @@ async def deserialize_stream(
 async def deserialize_http_async(
     url: str | HttpRangeClient,
     rect: Rect | None,
-    from_feature: FromFeatureFn,
+    from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,
-) -> AsyncGenerator[Any, None]:
-    """Deserialize a FlatGeobuf HTTP resource to a list of BaseFeature."""
+) -> AsyncGenerator[T, None]:
+    """Deserialize a FlatGeobuf HTTP resource one feature at a time."""
 
     reader = await AsyncHTTPReader.open(url)
 
@@ -98,11 +98,11 @@ async def deserialize_http_async(
 def deserialize_http(
     url: str | HttpRangeClient,
     rect: Rect | None,
-    from_feature: FromFeatureFn,
+    from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,
-) -> Generator[Any, None, None]:
-    """Deserialize a FlatGeobuf HTTP resource to a list of BaseFeature."""
+) -> Generator[T, None, None]:
+    """Deserialize a FlatGeobuf HTTP resource one feature at a time."""
 
     reader = HTTPReader.open(url)
 

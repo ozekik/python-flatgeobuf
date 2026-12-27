@@ -22,7 +22,6 @@ from flatgeobuf.generic.geometry import (
     to_geometry_type,
 )
 
-
 _EXTRA = ("m", "t", "tm")
 
 
@@ -106,7 +105,7 @@ def to_geojson_coordinates(geometry: Geometry, type: int):
     return parts
 
 
-def from_geometry(geometry: Geometry, header_type: GeometryType):
+def from_geometry(geometry: Geometry, header_type: int):
     type = header_type
 
     if type == GeometryType.Unknown:

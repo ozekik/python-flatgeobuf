@@ -98,7 +98,9 @@ class PackedRTree:
     def _prefetch(self):
         self.node_range = self.queue.popleft()
 
-        logger.debug(f"popped node: {self.node_range}, queue_length: {len(self.queue)}")
+        logger.debug(
+            "popped node: %s, queue_length: %d", self.node_range, len(self.queue)
+        )
 
         self.node_range_start_idx = self.node_range.start_node_idx()
         self.is_leaf_node = self.node_range_start_idx >= self.first_leaf_node_idx
@@ -181,15 +183,7 @@ class PackedRTree:
             self.node_range.level() - 1,
         )
 
-        if nearest_node_range and nearest_node_range.level() == new_node_range.level():
-            logger.info(
-                f"Same level, but too far away. Pushing new request for node_idx: {first_child_node_idx} rather than merging with distant {nearest_node_range}"
-            )
-        else:
-            logger.info(
-                f"Pushing new level for {new_node_range} onto queue with nearest_node_range: {nearest_node_range} since there's not already a range for this level."
-            )
-
+        logger.debug("queueing %s after %s", new_node_range, nearest_node_range)
         self.queue.append(new_node_range)
 
     async def stream_search_async(

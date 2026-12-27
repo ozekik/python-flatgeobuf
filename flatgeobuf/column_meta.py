@@ -1,12 +1,10 @@
 from dataclasses import dataclass
 
-from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
-
 
 @dataclass
 class ColumnMeta:
     name: str
-    type: ColumnType
+    type: int
     title: str | None = None
     description: str | None = None
     width: int = 0

@@ -6,13 +6,12 @@ from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.crs_meta import CrsMeta
 from flatgeobuf.errors import InvalidHeaderError
 from flatgeobuf.FlatGeobuf.Feature import Feature
-from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.FlatGeobuf.Header import Header
 
 
 @dataclass
 class HeaderMeta:
-    geometry_type: GeometryType
+    geometry_type: int
     columns: list[ColumnMeta] | None
     envelope: list[float] | None  # Float64Array
     features_count: int

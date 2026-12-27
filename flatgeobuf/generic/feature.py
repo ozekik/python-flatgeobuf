@@ -1,27 +1,23 @@
 import json
-from abc import ABCMeta
 from collections.abc import Callable
 from struct import Struct
-from typing import Any
+from typing import Any, Protocol
 
 from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.errors import InvalidFeatureError
 from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 from flatgeobuf.FlatGeobuf.Feature import Feature
-from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
-from flatgeobuf.generic.geometry import ParsedGeometry, SimpleGeometry
+from flatgeobuf.FlatGeobuf.Geometry import Geometry
+from flatgeobuf.generic.geometry import SimpleGeometry
 from flatgeobuf.header_meta import HeaderMeta, read_columns
 
 
-class BaseFeature(metaclass=ABCMeta):
-    def get_geometry(self) -> SimpleGeometry | None:
-        pass
+class BaseFeature(Protocol):
+    def get_geometry(self) -> SimpleGeometry | None: ...
 
-    def get_properties(self) -> Any:
-        pass
+    def get_properties(self) -> Any: ...
 
-    def set_properties(self, properties: dict[str, Any]) -> Any:
-        pass
+    def set_properties(self, properties: dict[str, Any]) -> Any: ...
 
 
 CreateFeatureCallable = Callable[[SimpleGeometry, dict[str, Any]], BaseFeature]
@@ -32,7 +28,7 @@ IProperties = dict[str, Any]
 def from_feature(
     feature: Feature,
     header: HeaderMeta,
-    create_geometry: Callable[[ParsedGeometry, GeometryType], SimpleGeometry],
+    create_geometry: Callable[[Geometry, int], SimpleGeometry],
     create_feature: Callable[[SimpleGeometry, dict[str, Any]], BaseFeature],
 ) -> BaseFeature:
     columns = header.columns

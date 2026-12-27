@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from asyncio import StreamReader
 from collections.abc import AsyncGenerator, Generator
 from io import BufferedIOBase
 
@@ -20,7 +21,7 @@ from flatgeobuf.packedrtree import Rect
 
 
 def deserialize(
-    input: BufferedIOBase | str | AsyncGenerator[IGeoJsonFeature, None],
+    input: BufferedIOBase | str | StreamReader,
     rect: Rect | None = None,
     header_meta_fn: HeaderMetaFn | None = None,
 ) -> Generator[IGeoJsonFeature, None, None] | AsyncGenerator[IGeoJsonFeature, None]:

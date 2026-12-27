@@ -16,7 +16,7 @@ class ParsedGeometry(TypedDict, total=False):
     tm: list[int]
     ends: list[int] | None
     parts: list[ParsedGeometry] | None
-    type: GeometryType | None
+    type: int | None
 
 
 class SimpleGeometry(metaclass=ABCMeta):
@@ -51,9 +51,7 @@ class BaseMultiPolygon(SimpleGeometry):
         pass
 
 
-CreateGeometryCallable = Callable[
-    [Geometry | None, GeometryType], SimpleGeometry | None
-]
+CreateGeometryCallable = Callable[[Geometry | None, int], SimpleGeometry | None]
 
 
 def build_geometry(builder, parsed_geometry: ParsedGeometry) -> int:
@@ -111,9 +109,7 @@ def flat(
             raise ValueError("Expected XY or XYZ coordinates")
 
 
-def parse_geometry(
-    geometry: SimpleGeometry, header_geom_type: GeometryType
-) -> ParsedGeometry:
+def parse_geometry(geometry: SimpleGeometry, header_geom_type: int) -> ParsedGeometry:
     xy = None
     ends = None
     parts = None
@@ -163,7 +159,7 @@ def pair_flat_coordinates(
     return new_array
 
 
-def to_geometry_type(name: str | None) -> GeometryType:
+def to_geometry_type(name: str | None) -> int:
     if not name:
         return GeometryType.Unknown
     return getattr(GeometryType, name)
