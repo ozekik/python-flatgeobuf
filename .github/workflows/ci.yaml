@@ -9,6 +9,9 @@ on:
     # branches: [$default-branch]
     branches: ["master"]
 
+permissions:
+  contents: read
+
 jobs:
   # https://srz-zumix.blogspot.com/2019/10/github-actions-ci-skip.html
   prepare:
@@ -21,6 +24,8 @@ jobs:
   build:
     needs: ["prepare"]
     runs-on: ${{ matrix.os }}
+    env:
+      COVERAGE: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13' && github.ref_type != 'tag' }}
     strategy:
       fail-fast: true
       matrix:
@@ -37,9 +42,39 @@ jobs:
           uv run --locked unasyncd --force
           git diff --exit-code -- flatgeobuf/http_reader.py
       - name: Run tests
-        run: uv run --locked --no-dev --group test pytest --cov --cov-report=term --cov-report=json -v
-      - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v4.0.1
+        if: env.COVERAGE != 'true'
+        run: uv run --locked --no-dev --group test pytest -v
+      - name: Run tests with coverage
+        if: env.COVERAGE == 'true'
+        run: uv run --locked --no-dev --group test pytest --cov --cov-report=term -v
+      - uses: actions/upload-artifact@v7
+        if: env.COVERAGE == 'true'
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          slug: ozekik/python-flatgeobuf
+          name: coverage
+          path: .coverage
+          include-hidden-files: true
+
+  coverage:
+    needs: build
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+      - uses: py-cov-action/python-coverage-comment-action@5d8df5979747514c914e1c5a12335a7cf9a2745f # v4.1
+        id: report
+        with:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Save comment for fork PRs
+        if: steps.report.outputs.COMMENT_FILE_WRITTEN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-coverage-comment-action
+          path: python-coverage-comment-action.txt
