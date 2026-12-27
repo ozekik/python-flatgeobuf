@@ -149,3 +149,16 @@ def test_response_checks(monkeypatch):
     reply(b"abcd", '"b"')
     with pytest.raises(RangeRequestError, match="changed"):
         client.get_range(0, 4, "header")
+
+
+def test_large_full_response(http_server):
+    from contextlib import closing
+
+    base, files = http_server
+    files["/full"] = b"x" * (4 * 1024 * 1024) + b"end"
+    with closing(HttpRangeClient(base + "/full")) as client:
+        assert client.get_range(0, 4, "header") == b"xxxx"
+        assert client._full._rolled
+        assert client.get_range(4 * 1024 * 1024, 3, "feature") == b"end"
+        assert client.requests_ever_made == 1
+        assert client.bytes_received == len(files["/full"])

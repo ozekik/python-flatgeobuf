@@ -85,3 +85,11 @@ def test_extra_dimensions():
     header = fgb.inspect(BytesIO(data))
     assert header.has_m and header.has_t and header.has_tm
     assert fgb.load(BytesIO(data)).features[0].geometry == geometry
+
+
+def test_nested_collection():
+    point = {"type": "Point", "coordinates": [2.00000001, 3]}
+    nested = {"type": "GeometryCollection", "geometries": [point]}
+    geometry = {"type": "GeometryCollection", "geometries": [nested, point]}
+    data = fgb.dumps([{"geometry": geometry}])
+    assert fgb.load(BytesIO(data)).features[0].geometry == geometry
