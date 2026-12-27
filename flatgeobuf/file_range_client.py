@@ -42,7 +42,7 @@ class BufferedFileRangeClient:
         category = purpose.split(" ")[0]
         used = self.bytes_ever_used
         requested = self.bytes_ever_fetched
-        efficiency = f"{(100.0 * used / requested):.2f}"
+        efficiency = f"{(100.0 * used / requested if requested else 0):.2f}"
 
         logger.info(
             f"{category} bytes used/requested: {used} / {requested} = {efficiency}%"

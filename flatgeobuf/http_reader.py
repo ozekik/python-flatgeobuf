@@ -7,9 +7,8 @@ from flatgeobuf.config import Config
 from flatgeobuf.constants import magicbytes
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.header_meta import HeaderMeta, from_byte_buffer
-from flatgeobuf.http_range_client import BufferedHttpRangeClient
+from flatgeobuf.http_range_client import BufferedHttpRangeClient, HttpRangeClient
 from flatgeobuf.packedrtree import PackedRTree, Rect, calc_tree_size
-
 
 MAX_BATCH_BYTES = 4 * 1024 * 1024
 MAX_BATCH_FEATURES = 1024
@@ -145,7 +144,7 @@ class RangeReader:
 
 class HTTPReader(RangeReader):
     @classmethod
-    def open(cls, url: str) -> Self:
+    def open(cls, url: str | HttpRangeClient) -> Self:
         return cls._open(BufferedHttpRangeClient(url))
 
     def build_feature_client(self) -> BufferedHttpRangeClient:

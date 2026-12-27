@@ -70,3 +70,34 @@ def test_async_invalid_version(http_server):
     files["/invalid-version"] = b"fgb\x04" + dataset()[4:]
     with pytest.raises(ValueError, match="Not a FlatGeobuf"):
         asyncio.run(load_http_async(base + "/invalid-version"))
+
+
+def test_download_limit(http_server):
+    from flatgeobuf import HTTPOptions
+
+    base, files = http_server
+    files["/full"] = dataset(points=[1])
+    with pytest.raises(ValueError, match="limit"):
+        load_http(base + "/full", options=HTTPOptions(max_download_bytes=0))
+
+
+def test_retry(monkeypatch, http_server):
+    import urllib.request
+
+    from flatgeobuf import HTTPOptions
+
+    original = urllib.request.urlopen
+    calls = []
+
+    def flaky(req, timeout):
+        calls.append((req.get_header("X-test"), timeout))
+        if len(calls) == 1:
+            raise TimeoutError
+        return original(req, timeout=timeout)
+
+    monkeypatch.setattr(urllib.request, "urlopen", flaky)
+    base, files = http_server
+    files["/full"] = dataset(points=[1])
+    options = HTTPOptions(timeout=3, headers={"X-Test": "ok"}, retries=1)
+    assert len(load_http(base + "/full", options=options).features) == 1
+    assert calls == [("ok", 3)] * 2

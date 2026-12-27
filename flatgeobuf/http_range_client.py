@@ -4,8 +4,10 @@ import asyncio
 import re
 import sys
 import urllib.request
+from dataclasses import dataclass, field
 from logging import getLogger
-from urllib.error import HTTPError
+from tempfile import SpooledTemporaryFile
+from urllib.error import HTTPError, URLError
 
 logger = getLogger(__name__)
 
@@ -66,20 +68,42 @@ class BufferedHttpRangeClient:
         category = purpose.split(" ")[0]
         used = self.bytes_ever_used
         requested = self.bytes_ever_fetched
-        efficiency = f"{(100.0 * used / requested):.2f}"
+        efficiency = f"{(100.0 * used / requested if requested else 0):.2f}"
 
         logger.info(
             f"{category} bytes used/requested: {used} / {requested} = {efficiency}%"
         )
 
 
+@dataclass(frozen=True)
+class HTTPOptions:
+    timeout: float | None = None
+    headers: dict[str, str] = field(default_factory=dict, repr=False)
+    retries: int = 0
+    max_download_bytes: int | None = None
+
+    def __post_init__(self):
+        if self.retries < 0 or (
+            self.max_download_bytes is not None and self.max_download_bytes < 0
+        ):
+            raise ValueError("Negative HTTP limit")
+
+
 class HttpRangeClient:
-    def __init__(self, url: str):
+    def __init__(self, url: str, options: HTTPOptions | None = None):
+        self.options = options or HTTPOptions()
         self.url = url
         self.requests_ever_made = 0
         self.bytes_ever_requested = 0
 
-        self._full: bytes | None = None
+        self._full = None
+        self.bytes_received = 0
+        self.etag = None
+
+    def close(self):
+        if self._full is not None:
+            self._full.close()
+            self._full = None
 
     async def get_range_async(self, begin: int, length: int, purpose: str) -> bytes:
         # Pyodide's patched urllib runs on the browser thread.
@@ -89,15 +113,45 @@ class HttpRangeClient:
 
     def get_range(self, begin: int, length: int, purpose: str) -> bytes:
         if self._full is not None:
-            return self._full[begin : begin + length]
+            self._full.seek(begin)
+            return self._full.read(length)
+        for attempt in range(self.options.retries + 1):
+            try:
+                return self._request(begin, length)
+            except HTTPError as exc:
+                if attempt == self.options.retries or exc.code not in (
+                    408,
+                    429,
+                    500,
+                    502,
+                    503,
+                    504,
+                ):
+                    raise
+                exc.close()
+            except (URLError, TimeoutError, ConnectionError):
+                if attempt == self.options.retries:
+                    raise
+
+    def _request(self, begin, length):
         self.requests_ever_made += 1
         self.bytes_ever_requested += length
         end = begin + length - 1
         req = urllib.request.Request(
             self.url, headers={"Range": f"bytes={begin}-{end}"}
         )
+        for name, value in self.options.headers.items():
+            if name.lower() != "range":
+                req.add_unredirected_header(name, value)
+        if self.etag:
+            req.add_header("If-Match", self.etag)
         try:
-            response = urllib.request.urlopen(req)
+            kwargs = (
+                {}
+                if self.options.timeout is None
+                else {"timeout": self.options.timeout}
+            )
+            response = urllib.request.urlopen(req, **kwargs)
         except HTTPError as exc:
             # A scan with no declared feature count probes exactly at EOF.
             if (
@@ -108,9 +162,32 @@ class HttpRangeClient:
                 return b""
             raise
         with response:
+            etag = response.headers.get("ETag")
+            if self.etag and etag and self.etag != etag:
+                raise ValueError("HTTP resource changed during read")
+            if etag and not etag.startswith("W/"):
+                self.etag = etag
             if response.status == 200:
-                self._full = response.read()
-                return self._full[begin : begin + length]
+                limit = self.options.max_download_bytes
+                expected = response.headers.get("Content-Length")
+                cache = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
+                try:
+                    if limit is not None and expected and int(expected) > limit:
+                        raise ValueError("Full download exceeds limit")
+                    while chunk := response.read(65536):
+                        self.bytes_received += len(chunk)
+                        if limit is not None and cache.tell() + len(chunk) > limit:
+                            raise ValueError("Full download exceeds limit")
+                        cache.write(chunk)
+                    if expected and cache.tell() != int(expected):
+                        raise ValueError("Incomplete HTTP download")
+                    cache.seek(begin)
+                    data = cache.read(length)
+                except BaseException:
+                    cache.close()
+                    raise
+                self._full = cache
+                return data
             match = re.fullmatch(
                 r"bytes (\d+)-(\d+)/(?:\d+|\*)",
                 response.headers.get("Content-Range", ""),
@@ -121,7 +198,8 @@ class HttpRangeClient:
             first, last = map(int, match.groups())
             if first != begin or not first <= last <= end:
                 raise ValueError("Unexpected HTTP range")
-            data = response.read()
+            data = response.read(last - first + 2)
+            self.bytes_received += len(data)
             if len(data) != last - first + 1:
                 raise ValueError("Incomplete HTTP range")
             return data

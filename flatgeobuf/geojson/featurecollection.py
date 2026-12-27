@@ -16,6 +16,7 @@ from flatgeobuf.generic.featurecollection import (
     deserialize_http_async as generic_deserialize_http_async,
 )
 from flatgeobuf.geojson.feature import from_feature
+from flatgeobuf.http_range_client import HttpRangeClient
 from flatgeobuf.packedrtree import Rect
 
 
@@ -45,7 +46,9 @@ async def deserialize_stream(
 
 
 async def deserialize_http_async(
-    url: str, rect: Rect | None = None, header_meta_fn: HeaderMetaFn | None = None
+    url: str | HttpRangeClient,
+    rect: Rect | None = None,
+    header_meta_fn: HeaderMetaFn | None = None,
 ) -> AsyncGenerator[Feature, None]:
     """Deserialize a FlatGeobuf HTTP resource to a GeoJSON FeatureCollection."""
 
@@ -64,7 +67,9 @@ async def deserialize_http_async(
 
 
 def deserialize_http(
-    url: str, rect: Rect | None = None, header_meta_fn: HeaderMetaFn | None = None
+    url: str | HttpRangeClient,
+    rect: Rect | None = None,
+    header_meta_fn: HeaderMetaFn | None = None,
 ) -> Generator[Feature, None, None]:
     """Deserialize a FlatGeobuf HTTP resource to a GeoJSON FeatureCollection."""
 

@@ -11,6 +11,7 @@ from flatgeobuf.file_reader import FileReader
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.generic.feature import BaseFeature
 from flatgeobuf.header_meta import HeaderMeta
+from flatgeobuf.http_range_client import HttpRangeClient
 from flatgeobuf.http_reader import HTTPReader
 from flatgeobuf.packedrtree import Rect
 
@@ -52,7 +53,7 @@ async def deserialize_stream(
 
 
 async def deserialize_http_async(
-    url: str,
+    url: str | HttpRangeClient,
     rect: Rect | None,
     from_feature: FromFeatureFn,
     header_meta_fn: HeaderMetaFn | None = None,
@@ -73,7 +74,7 @@ async def deserialize_http_async(
 
 
 def deserialize_http(
-    url: str,
+    url: str | HttpRangeClient,
     rect: Rect | None,
     from_feature: FromFeatureFn,
     header_meta_fn: HeaderMetaFn | None = None,
