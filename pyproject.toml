@@ -29,6 +29,9 @@ dev = [
     "unasyncd>=0.10.1,<0.11",
 ]
 docs = [
+    "jupyterlite-pyodide-kernel>=0.8,<0.9",
+    "jupyterlite-sphinx>=0.23",
+    "jupytext>=1.19.8",
     "myst-parser>=5.2.1",
     "sphinx>=9.0.4",
     "sphinx-autobuild>=2025.8.25",

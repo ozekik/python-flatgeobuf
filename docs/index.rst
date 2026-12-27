@@ -6,6 +6,7 @@
    :maxdepth: 1
 
    quickstart
+   jupyterlite
 
 .. toctree::
    :hidden:
