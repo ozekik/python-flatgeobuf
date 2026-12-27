@@ -53,8 +53,37 @@ CreateGeometryCallable = Callable[
 ]
 
 
-def build_geometry(parsed_geometry: ParsedGeometry) -> Geometry:
-    raise NotImplementedError()
+def build_geometry(builder, parsed_geometry: ParsedGeometry) -> int:
+    import numpy as np
+
+    from flatgeobuf.FlatGeobuf import Geometry as table
+
+    parts = [
+        build_geometry(builder, part) for part in parsed_geometry.get("parts") or []
+    ]
+    if parts:
+        table.StartPartsVector(builder, len(parts))
+        for part in reversed(parts):
+            builder.PrependUOffsetTRelative(part)
+        vector = builder.EndVector()
+    arrays = []
+    for key, dtype, add in (
+        ("xy", "<f8", table.AddXy),
+        ("z", "<f8", table.AddZ),
+        ("ends", "<u4", table.AddEnds),
+    ):
+        values = parsed_geometry.get(key)
+        if values:
+            arrays.append(
+                (add, builder.CreateNumpyVector(np.asarray(values, dtype=dtype)))
+            )
+    table.Start(builder)
+    table.AddType(builder, parsed_geometry["type"])
+    if parts:
+        table.AddParts(builder, vector)
+    for add, offset in arrays:
+        add(builder, offset)
+    return table.End(builder)
 
 
 def flat(
@@ -63,15 +92,17 @@ def flat(
     if len(a) == 0:
         return None
 
-    if isinstance(a[0], list):
+    if isinstance(a[0], (list, tuple)):
         for sa in a:
             flat(sa, xy, z)
     else:
         if len(a) == 2:
             xy.extend(a)
-        else:
+        elif len(a) == 3:
             xy.extend(a[:2])
             z.append(a[2])
+        else:
+            raise ValueError("Expected XY or XYZ coordinates")
 
 
 def parse_geometry(

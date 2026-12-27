@@ -15,3 +15,5 @@ from flatgeobuf.geojson.reader import (
     inspect_http as inspect_http,
 )
 from flatgeobuf.http_range_client import HTTPOptions as HTTPOptions
+from flatgeobuf.writer import dump as dump
+from flatgeobuf.writer import dumps as dumps

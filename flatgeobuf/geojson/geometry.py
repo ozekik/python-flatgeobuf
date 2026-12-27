@@ -22,55 +22,36 @@ from flatgeobuf.generic.geometry import (
 )
 
 
-def parse_geometry(
-    geometry: (
-        Point | MultiPoint | LineString | MultiLineString | Polygon | MultiPolygon
-    ),
-) -> ParsedGeometry:
-    cs = geometry.coordinates
-    xy = []
-    z = []
+def parse_geometry(geometry) -> ParsedGeometry:
+    kind = geometry["type"]
+    if kind == "GeometryCollection":
+        return parse_gc(geometry)
+    if kind == "MultiPolygon":
+        return {
+            "type": GeometryType.MultiPolygon,
+            "parts": [
+                parse_geometry({"type": "Polygon", "coordinates": polygon})
+                for polygon in geometry["coordinates"]
+            ],
+        }
+    if kind not in ("Point", "MultiPoint", "LineString", "MultiLineString", "Polygon"):
+        raise ValueError(f"Unsupported geometry type {kind}")
+    cs = geometry["coordinates"]
+    xy, z = [], []
+    flat(cs, xy, z)
+    if not xy or (z and len(z) * 2 != len(xy)):
+        raise ValueError("Empty or inconsistent geometry")
     ends = None
-    parts = None
-    type = to_geometry_type(geometry.type)
-    if geometry.type == "Point":
-        flat(cs, xy, z)
-    elif geometry.type in ["MultiPoint", "LineString"]:
-        flat(cs, xy, z)
-    elif geometry.type in ["MultiLineString", "Polygon"]:
-        css = cs
-        flat(css, xy, z)
-        if len(css) > 1:
-            ends = list(accumulate(map(len, css)))
-    elif geometry.type == "MultiPolygon":
-        csss = cs
-        geometries = [Polygon(coordinates) for coordinates in csss]
-        parts = [parse_geometry(geometry) for geometry in geometries]
-
-    parsed_geometry: ParsedGeometry = {
-        "xy": xy,
-        "z": z if len(z) > 0 else None,
-        "ends": ends,
-        "type": type,
-        "parts": parts,
-    }
-    return parsed_geometry
+    if kind in ("Polygon", "MultiLineString") and len(cs) > 1:
+        ends = list(accumulate(map(len, cs)))
+    return {"xy": xy, "z": z or None, "ends": ends, "type": to_geometry_type(kind)}
 
 
 def parse_gc(geometry: GeometryCollection) -> ParsedGeometry:
-    type = to_geometry_type(geometry.type)
-    parts = []
-    for g in geometry.geometries:
-        if g.type == "GeometryCollection":
-            parts.append(parse_gc(g))
-        else:
-            parts.append(parse_geometry(g))
-
-    parsed_geometry: ParsedGeometry = {
-        "type": type,
-        "parts": parts,
+    return {
+        "type": GeometryType.GeometryCollection,
+        "parts": [parse_geometry(part) for part in geometry["geometries"]],
     }
-    return parsed_geometry
 
 
 def extract_parts(xy: list[float], z: list[float] | None, ends: list[int] | None):
