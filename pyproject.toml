@@ -1,7 +1,7 @@
 [project]
 name = "flatgeobuf"
 version = "0.3.1"
-description = "Python library for FlatGeobuf"
+description = "Python library for reading and writing FlatGeobuf"
 license = "MIT"
 license-files = ["LICENSE.txt", "NOTICE.txt"]
 authors = [{ name = "Kentaro Ozeki", email = "kentaro.ozeki+dev@gmail.com" }]
