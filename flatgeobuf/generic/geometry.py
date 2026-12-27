@@ -11,6 +11,9 @@ from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 class ParsedGeometry(TypedDict, total=False):
     xy: list[float] | None
     z: list[float] | None
+    m: list[float]
+    t: list[float]
+    tm: list[int]
     ends: list[int] | None
     parts: list[ParsedGeometry] | None
     type: GeometryType | None
@@ -70,6 +73,9 @@ def build_geometry(builder, parsed_geometry: ParsedGeometry) -> int:
     for key, dtype, add in (
         ("xy", "<f8", table.AddXy),
         ("z", "<f8", table.AddZ),
+        ("m", "<f8", table.AddM),
+        ("t", "<f8", table.AddT),
+        ("tm", "<u8", table.AddTm),
         ("ends", "<u4", table.AddEnds),
     ):
         values = parsed_geometry.get(key)

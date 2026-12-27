@@ -23,7 +23,27 @@ from flatgeobuf.generic.geometry import (
 )
 
 
+_EXTRA = ("m", "t", "tm")
+
+
 def parse_geometry(geometry) -> ParsedGeometry:
+    parsed = _parse_geometry(geometry)
+    parts = parsed.get("parts") or [parsed]
+    for key in _EXTRA:
+        values = geometry.get("fgb:" + key)
+        if values is None:
+            continue
+        start = 0
+        for part in parts:
+            end = start + len(part["xy"]) // 2
+            part[key] = values[start:end]
+            start = end
+        if start != len(values):
+            raise InvalidGeometryError(f"Invalid {key} coordinate count")
+    return parsed
+
+
+def _parse_geometry(geometry) -> ParsedGeometry:
     kind = geometry["type"]
     if kind == "GeometryCollection":
         return parse_gc(geometry)
@@ -117,6 +137,18 @@ def from_geometry(geometry: Geometry, header_type: GeometryType):
     # The geojson constructor rounds coordinates to six decimal places.
     result = _CLASSES[type]()
     result["coordinates"] = coordinates
+    for key in _EXTRA:
+        if type == GeometryType.MultiPolygon:
+            values = [v for part in geometries for v in part.get("fgb:" + key, ())]
+        else:
+            array = getattr(geometry, key.capitalize() + "AsNumpy")()
+            if not isinstance(array, np.ndarray) or not array.size:
+                continue
+            if len(array) * 2 != geometry.XyLength():
+                raise InvalidGeometryError(f"Invalid {key} coordinate count")
+            values = array.tolist()
+        if values:
+            result["fgb:" + key] = values
     return result
 
 

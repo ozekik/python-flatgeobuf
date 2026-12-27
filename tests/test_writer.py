@@ -71,3 +71,17 @@ def test_bbox_predicate():
     rect = (0, 1, 0.5, 2)
     assert not fgb.load(BytesIO(data), bbox=rect).features
     assert fgb.load(BytesIO(data), bbox=rect, predicate="bbox").features
+
+
+def test_extra_dimensions():
+    geometry = {
+        "type": "MultiPolygon",
+        "coordinates": [[[[0, 0], [1, 0], [1, 1], [0, 0]]]],
+        "fgb:m": [1, 2, 3, 1],
+        "fgb:t": [2, 3, 4, 2],
+        "fgb:tm": [2**62, 5, 6, 2**62],
+    }
+    data = fgb.dumps([{"geometry": geometry}])
+    header = fgb.inspect(BytesIO(data))
+    assert header.has_m and header.has_t and header.has_tm
+    assert fgb.load(BytesIO(data)).features[0].geometry == geometry

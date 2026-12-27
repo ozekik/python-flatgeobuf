@@ -89,7 +89,15 @@ def _index(leaves, size):
             yield _NODE.pack(*node)
 
 
-def _header(schema, count, kind, has_z, bounds, node_size, name, epsg):
+def _dimensions(parsed):
+    if parsed.get("parts"):
+        for part in parsed["parts"]:
+            yield from _dimensions(part)
+    else:
+        yield tuple(bool(parsed.get(k)) for k in ("z", "m", "t", "tm"))
+
+
+def _header(schema, count, kind, dimensions, bounds, node_size, name, epsg):
     b = flatbuffers.Builder(256)
     columns = []
     for key, value in schema.items():
@@ -114,7 +122,10 @@ def _header(schema, count, kind, has_z, bounds, node_size, name, epsg):
     Header.AddColumns(b, vector)
     Header.AddFeaturesCount(b, count)
     Header.AddIndexNodeSize(b, node_size)
-    Header.AddHasZ(b, has_z)
+    Header.AddHasZ(b, dimensions[0])
+    Header.AddHasM(b, dimensions[1])
+    Header.AddHasT(b, dimensions[2])
+    Header.AddHasTm(b, dimensions[3])
     Header.AddGeometryType(b, kind)
     if bounds:
         Header.AddEnvelope(b, envelope)
@@ -145,7 +156,7 @@ def dump(collection, file, *, index_node_size=0, name="features", epsg=None):
                 geom = shape(geometry)
                 if geom.is_empty or not np.isfinite(geom.bounds).all():
                     raise ValueError("Invalid geometry bounds")
-                dimensions.add(geom.has_z)
+                dimensions.update(_dimensions(parsed))
                 leaves.append((*geom.bounds, body.tell()))
                 offset = build_geometry(b, parsed)
             elif index_node_size:
@@ -160,12 +171,12 @@ def dump(collection, file, *, index_node_size=0, name="features", epsg=None):
             b.FinishSizePrefixed(Feature.End(b))
             body.write(b.Output())
         if len(dimensions) > 1:
-            raise ValueError("Inconsistent Z dimensions")
+            raise ValueError("Inconsistent geometry dimensions")
         header = _header(
             schema,
             len(features),
             next(iter(kinds)) if len(kinds) == 1 else 0,
-            True in dimensions,
+            next(iter(dimensions), (False,) * 4),
             _bounds(leaves) if leaves else None,
             index_node_size,
             name,
