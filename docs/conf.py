@@ -9,6 +9,7 @@ extensions = [
     "sphinx.ext.viewcode",
     "sphinx_copybutton",
 ]
+myst_heading_anchors = 4
 exclude_patterns = ["_build"]
 autodoc_typehints = "none"
 
