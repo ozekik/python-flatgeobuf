@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.crs_meta import CrsMeta
+from flatgeobuf.errors import InvalidHeaderError
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.FlatGeobuf.Header import Header
@@ -36,11 +37,11 @@ def read_columns(source: Header | Feature) -> list[ColumnMeta]:
     for j in range(source.ColumnsLength()):
         column = source.Columns(j)
         if not column:
-            raise ValueError("Column unexpectedly missing")
+            raise InvalidHeaderError("Column unexpectedly missing")
         # NOTE: FlatBuf returns bytes, not str
         column_name = column.Name()
         if not column_name:
-            raise ValueError("Column name unexpectedly missing")
+            raise InvalidHeaderError("Column name unexpectedly missing")
         columns.append(
             ColumnMeta(
                 name=column_name.decode("utf-8"),

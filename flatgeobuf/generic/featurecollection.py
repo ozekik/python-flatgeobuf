@@ -31,6 +31,7 @@ def deserialize(
     rect: Rect | None,
     from_feature: FromFeatureFn,
     header_meta_fn: HeaderMetaFn | None = None,
+    config=None,
 ) -> Generator[Any, None, None]:
     """Deserialize a FlatGeobuf byte stream to a list of BaseFeature."""
 
@@ -42,6 +43,8 @@ def deserialize(
 
     logger.debug("opened reader")
 
+    if config is not None:
+        reader.config = config
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
 
@@ -55,10 +58,13 @@ async def deserialize_stream(
     stream: StreamReader,
     from_feature: FromFeatureFn,
     header_meta_fn: HeaderMetaFn | None = None,
+    config=None,
 ) -> AsyncGenerator[Any, None]:
     """Deserialize a FlatGeobuf async byte stream to a list of BaseFeature."""
 
     reader = await AsyncRangeReader._open(ForwardClient(stream))
+    if config is not None:
+        reader.config = config
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
     async for feature in reader._scan():
@@ -70,6 +76,7 @@ async def deserialize_http_async(
     rect: Rect | None,
     from_feature: FromFeatureFn,
     header_meta_fn: HeaderMetaFn | None = None,
+    config=None,
 ) -> AsyncGenerator[Any, None]:
     """Deserialize a FlatGeobuf HTTP resource to a list of BaseFeature."""
 
@@ -77,6 +84,8 @@ async def deserialize_http_async(
 
     logger.debug("opened reader")
 
+    if config is not None:
+        reader.config = config
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
 
@@ -91,6 +100,7 @@ def deserialize_http(
     rect: Rect | None,
     from_feature: FromFeatureFn,
     header_meta_fn: HeaderMetaFn | None = None,
+    config=None,
 ) -> Generator[Any, None, None]:
     """Deserialize a FlatGeobuf HTTP resource to a list of BaseFeature."""
 
@@ -98,6 +108,8 @@ def deserialize_http(
 
     logger.debug("opened reader")
 
+    if config is not None:
+        reader.config = config
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
 

@@ -21,29 +21,33 @@ def converter(rect, columns=None, predicate="intersects", as_shapely=False):
     )
 
 
-def deserialize(data, rect=None, header_meta_fn=None, **options):
+def deserialize(data, rect=None, header_meta_fn=None, config=None, **options):
     convert = converter(rect, **options)
-    for item in generic.deserialize(data, rect, convert, header_meta_fn):
+    for item in generic.deserialize(data, rect, convert, header_meta_fn, config):
         if item is not SKIP:
             yield item
 
 
-def deserialize_http(url, rect=None, header_meta_fn=None, **options):
+def deserialize_http(url, rect=None, header_meta_fn=None, config=None, **options):
     convert = converter(rect, **options)
-    for item in generic.deserialize_http(url, rect, convert, header_meta_fn):
+    for item in generic.deserialize_http(url, rect, convert, header_meta_fn, config):
         if item is not SKIP:
             yield item
 
 
-async def deserialize_http_async(url, rect=None, header_meta_fn=None, **options):
+async def deserialize_http_async(
+    url, rect=None, header_meta_fn=None, config=None, **options
+):
     convert = converter(rect, **options)
     async for item in generic.deserialize_http_async(
-        url, rect, convert, header_meta_fn
+        url, rect, convert, header_meta_fn, config
     ):
         if item is not SKIP:
             yield item
 
 
-async def deserialize_stream(stream, header_meta_fn=None):
-    async for item in generic.deserialize_stream(stream, from_feature, header_meta_fn):
+async def deserialize_stream(stream, header_meta_fn=None, config=None):
+    async for item in generic.deserialize_stream(
+        stream, from_feature, header_meta_fn, config
+    ):
         yield item

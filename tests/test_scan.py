@@ -77,10 +77,10 @@ def test_bad_bbox(bbox, indexed):
         load(BytesIO(dataset(1, indexed, [1])), bbox=bbox)
 
 
-def test_first_feature_read_ahead(monkeypatch):
+def test_first_feature_read_ahead():
     from pathlib import Path
 
-    from flatgeobuf import Reader, http_reader
+    from flatgeobuf import Config, Reader
 
     class Trace(BytesIO):
         def read(self, size):
@@ -92,8 +92,9 @@ def test_first_feature_read_ahead(monkeypatch):
     first = next(iter(Reader(Trace(data))))
     assert sum(sizes) <= 16384 + 65536
     sizes.clear()
-    monkeypatch.setattr(http_reader, "MAX_BATCH_FEATURES", 2)
-    reader = Reader(Trace(data), bbox=(-180, -90, 180, 90))
+    reader = Reader(
+        Trace(data), config=Config(max_batch_features=2), bbox=(-180, -90, 180, 90)
+    )
     assert next(iter(reader)) == first
     assert sum(sizes) < len(data)
     assert list(reader) == list(Reader(BytesIO(data)))
@@ -140,3 +141,15 @@ def test_stream(indexed):
     assert asyncio.run(run(data)) == load(BytesIO(data)).features
     with pytest.raises(ValueError):
         asyncio.run(run(data[:-1]))
+
+
+def test_feature_limit_and_corrupt_index():
+    from flatgeobuf import Config
+    from flatgeobuf.errors import InvalidFeatureError, InvalidIndexError
+
+    data = bytearray(dataset(1, True, [1]))
+    with pytest.raises(InvalidFeatureError, match="limit"):
+        load(BytesIO(data), config=Config(max_feature_bytes=10))
+    data[12 + int.from_bytes(data[8:12], "little") + 32] = 0
+    with pytest.raises(InvalidIndexError, match="child"):
+        load(BytesIO(data), bbox=(0, 0, 2, 2))

@@ -9,6 +9,8 @@ from logging import getLogger
 from tempfile import SpooledTemporaryFile
 from urllib.error import HTTPError, URLError
 
+from flatgeobuf.errors import RangeRequestError
+
 logger = getLogger(__name__)
 
 
@@ -24,7 +26,7 @@ class BufferedHttpRangeClient:
         elif isinstance(source, HttpRangeClient):
             self.http_client = source
         else:
-            raise ValueError("Unknown source")
+            raise RangeRequestError("Unknown source")
 
     async def get_range_async(
         self, start: int, length: int, min_req_length: int, purpose: str
@@ -86,7 +88,7 @@ class HTTPOptions:
         if self.retries < 0 or (
             self.max_download_bytes is not None and self.max_download_bytes < 0
         ):
-            raise ValueError("Negative HTTP limit")
+            raise RangeRequestError("Negative HTTP limit")
 
 
 class HttpRangeClient:
@@ -164,7 +166,7 @@ class HttpRangeClient:
         with response:
             etag = response.headers.get("ETag")
             if self.etag and etag and self.etag != etag:
-                raise ValueError("HTTP resource changed during read")
+                raise RangeRequestError("HTTP resource changed during read")
             if etag and not etag.startswith("W/"):
                 self.etag = etag
             if response.status == 200:
@@ -173,14 +175,14 @@ class HttpRangeClient:
                 cache = SpooledTemporaryFile(max_size=4 * 1024 * 1024)
                 try:
                     if limit is not None and expected and int(expected) > limit:
-                        raise ValueError("Full download exceeds limit")
+                        raise RangeRequestError("Full download exceeds limit")
                     while chunk := response.read(65536):
                         self.bytes_received += len(chunk)
                         if limit is not None and cache.tell() + len(chunk) > limit:
-                            raise ValueError("Full download exceeds limit")
+                            raise RangeRequestError("Full download exceeds limit")
                         cache.write(chunk)
                     if expected and cache.tell() != int(expected):
-                        raise ValueError("Incomplete HTTP download")
+                        raise RangeRequestError("Incomplete HTTP download")
                     cache.seek(begin)
                     data = cache.read(length)
                 except BaseException:
@@ -194,12 +196,12 @@ class HttpRangeClient:
                 re.I,
             )
             if response.status != 206 or not match:
-                raise ValueError("Expected HTTP partial content")
+                raise RangeRequestError("Expected HTTP partial content")
             first, last = map(int, match.groups())
             if first != begin or not first <= last <= end:
-                raise ValueError("Unexpected HTTP range")
+                raise RangeRequestError("Unexpected HTTP range")
             data = response.read(last - first + 2)
             self.bytes_received += len(data)
             if len(data) != last - first + 1:
-                raise ValueError("Incomplete HTTP range")
+                raise RangeRequestError("Incomplete HTTP range")
             return data

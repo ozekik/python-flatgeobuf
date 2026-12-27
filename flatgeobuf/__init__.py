@@ -1,3 +1,4 @@
+from flatgeobuf.config import Config as Config
 from flatgeobuf.geojson.featurecollection import (
     deserialize_stream as deserialize_stream,
 )

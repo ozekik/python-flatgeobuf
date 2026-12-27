@@ -8,6 +8,7 @@ from os import PathLike
 
 from geojson import FeatureCollection
 
+from flatgeobuf.config import Config
 from flatgeobuf.file_reader import FileReader
 from flatgeobuf.generic import HeaderMetaFn
 from flatgeobuf.geojson.featurecollection import (
@@ -67,13 +68,14 @@ class _Query:
         columns: Collection[str] | None = None,
         limit: int | None = None,
         predicate: str = "intersects",
+        config: Config | None = None,
     ):
         if limit is not None and (not isinstance(limit, int) or limit < 0):
             raise ValueError("Invalid limit")
         self.limit = limit
         self.rect = bbox
         self.header_meta_fn = header_meta_fn
-        self.filters = dict(columns=columns, predicate=predicate)
+        self.filters = dict(columns=columns, predicate=predicate, config=config)
 
     def __iter__(self):
         return self._iterate(False)

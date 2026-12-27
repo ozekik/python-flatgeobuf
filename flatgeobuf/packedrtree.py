@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from logging import getLogger
 from struct import Struct
@@ -7,9 +8,8 @@ from typing import (
     Annotated,
 )
 
-from collections import deque
-
 from .config import Config
+from .errors import InvalidIndexError
 
 logger = getLogger(__name__)
 
@@ -31,9 +31,9 @@ def calc_tree_size(num_items: int, node_size: int) -> int:
 
 def generate_level_bounds(num_items: int, node_size: int) -> list[tuple[int, int]]:
     if node_size < 2:
-        raise ValueError("Node size must be at least 2")
+        raise InvalidIndexError("Node size must be at least 2")
     if num_items == 0:
-        raise ValueError("Number of items must be greater than 0")
+        raise InvalidIndexError("Number of items must be greater than 0")
 
     n = num_items
     num_nodes = n
@@ -80,7 +80,10 @@ class NodeRange:
 
 
 class PackedRTree:
-    def __init__(self, num_items: int, node_size: int, rect: Rect):
+    def __init__(
+        self, num_items: int, node_size: int, rect: Rect, config: Config | None = None
+    ):
+        self.config = config or Config.global_instance
         self.num_items = num_items
         self.node_size = node_size
         self.rect = rect
@@ -139,13 +142,24 @@ class PackedRTree:
                 next_pos = (node_idx_in_data_view + 1) * NODE_ITEM_BYTE_LEN
                 next_offset = _OFFSET.unpack_from(self.data_view, next_pos + 32)[0]
                 feature_length = next_offset - feature_byte_offset
+                if feature_length <= 0:
+                    raise InvalidIndexError("Non-increasing feature offsets")
+            if node_idx == self.first_leaf_node_idx and offset != 0:
+                raise InvalidIndexError("Invalid first feature offset")
             feature_idx = node_idx - self.first_leaf_node_idx
             return (feature_byte_offset, feature_idx, feature_length)
 
+        level = self.node_range.level()
+        child_start = self.level_bounds[level - 1][0]
+        if (
+            offset
+            != child_start + (node_idx - self.level_bounds[level][0]) * self.node_size
+        ):
+            raise InvalidIndexError("Invalid child offset")
         first_child_node_idx = offset
 
         extra_request_threshold_nodes = (
-            Config.global_instance.extra_request_threshold() // NODE_ITEM_BYTE_LEN
+            self.config.extra_request_threshold() // NODE_ITEM_BYTE_LEN
         )
 
         nearest_node_range = self.queue[-1] if self.queue else None
@@ -155,7 +169,7 @@ class PackedRTree:
             and first_child_node_idx
             - nearest_node_range.start_node_idx()
             + self.node_size
-            <= (4 * 1024 * 1024) // NODE_ITEM_BYTE_LEN
+            <= self.config.max_batch_bytes // NODE_ITEM_BYTE_LEN
             and first_child_node_idx
             < nearest_node_range.end_node_idx() + extra_request_threshold_nodes
         ):

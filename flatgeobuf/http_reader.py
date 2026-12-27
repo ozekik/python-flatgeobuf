@@ -5,27 +5,25 @@ from typing import Self
 
 from flatgeobuf.config import Config
 from flatgeobuf.constants import magicbytes
+from flatgeobuf.errors import InvalidFeatureError, InvalidHeaderError, InvalidIndexError
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.header_meta import HeaderMeta, from_byte_buffer
 from flatgeobuf.http_range_client import BufferedHttpRangeClient, HttpRangeClient
 from flatgeobuf.packedrtree import PackedRTree, Rect, calc_tree_size
 
-MAX_BATCH_BYTES = 4 * 1024 * 1024
-MAX_BATCH_FEATURES = 1024
 
-
-def size_prefix(data: bytes) -> int:
+def size_prefix(data: bytes, error=InvalidFeatureError) -> int:
     if len(data) != 4:
-        raise ValueError("Incomplete size prefix")
+        raise error("Incomplete size prefix")
     size = int.from_bytes(data, "little")
     if size < 8:
-        raise ValueError("Invalid buffer size")
+        raise error("Invalid buffer size")
     return size
 
 
 def decode_feature(data: bytes, size: int) -> Feature:
     if len(data) != size:
-        raise ValueError("Incomplete feature")
+        raise InvalidFeatureError("Incomplete feature")
     return Feature.GetRootAsFeature(data)
 
 
@@ -33,6 +31,7 @@ class RangeReader:
     def __init__(
         self, header_client, header: HeaderMeta, header_length: int, index_length: int
     ):
+        self.config = Config.global_instance
         self.header_client = header_client
         self.header = header
         self.header_length = header_length
@@ -43,13 +42,13 @@ class RangeReader:
         prefix = client.get_range(0, 12, 16384, "header")
         # The last byte is a backward-compatible patch level.
         if prefix[:7] != magicbytes[:7]:
-            raise ValueError("Not a FlatGeobuf file")
-        size = size_prefix(prefix[8:])
+            raise InvalidHeaderError("Not a FlatGeobuf file")
+        size = size_prefix(prefix[8:], InvalidHeaderError)
         if size > 10 * 1024 * 1024:
-            raise ValueError("Invalid header size")
+            raise InvalidHeaderError("Invalid header size")
         data = client.get_range(12, size, 0, "header")
         if len(data) != size:
-            raise ValueError("Incomplete header")
+            raise InvalidHeaderError("Incomplete header")
         header = from_byte_buffer(data)
         return cls(
             client,
@@ -64,6 +63,13 @@ class RangeReader:
     def length_before_features(self) -> int:
         return self.length_before_tree() + self.index_length
 
+    def _feature_size(self, prefix):
+        size = size_prefix(prefix)
+        limit = self.config.max_feature_bytes
+        if limit is not None and size > limit:
+            raise InvalidFeatureError("Feature exceeds configured limit")
+        return size
+
     def _scan(self) -> Generator[Feature, None, None]:
         offset = self.length_before_features()
         count = self.header.features_count
@@ -74,7 +80,7 @@ class RangeReader:
             )
             if not prefix and not count:
                 return
-            size = size_prefix(prefix)
+            size = self._feature_size(prefix)
             data = self.header_client.get_range(
                 offset + 4, size, 0, "feature data"
             )
@@ -96,19 +102,19 @@ class RangeReader:
                 self.length_before_tree() + offset, size, 0, "index"
             )
             if len(data) != size:
-                raise ValueError("Incomplete index")
+                raise InvalidIndexError("Incomplete index")
             return data
 
         tree = PackedRTree(
-            self.header.features_count, self.header.index_node_size, rect
+            self.header.features_count, self.header.index_node_size, rect, self.config
         )
         batch = []
         end = 0
         for offset, _, length in tree.stream_search(read_node):
             if batch and (
-                offset - end > Config.global_instance.extra_request_threshold()
-                or len(batch) >= MAX_BATCH_FEATURES
-                or offset + (length or 4) - batch[0][0] > MAX_BATCH_BYTES
+                offset - end > self.config.extra_request_threshold()
+                or len(batch) >= self.config.max_batch_features
+                or offset + (length or 4) - batch[0][0] > self.config.max_batch_bytes
             ):
                 for feature in self.read_feature_batch(batch):
                     yield feature
@@ -124,7 +130,7 @@ class RangeReader:
         self, batch: list[tuple[int, int]]
     ) -> Generator[Feature, None, None]:
         last, length = batch[-1]
-        prefetch = last + length - batch[0][0]
+        prefetch = min(last + length - batch[0][0], self.config.max_batch_bytes)
         client = self.build_feature_client()
         for offset, _ in batch:
             yield self.read_feature(client, offset, prefetch)
@@ -137,7 +143,7 @@ class RangeReader:
         prefix = feature_client.get_range(
             offset, 4, min_feature_req_length, "feature length"
         )
-        size = size_prefix(prefix)
+        size = self._feature_size(prefix)
         data = feature_client.get_range(offset + 4, size, 0, "feature data")
         return decode_feature(data, size)
 
@@ -160,11 +166,11 @@ class ForwardClient:
 
     def get_range(self, start, length, min_req_length, purpose):
         if start < self.position:
-            raise ValueError("Cannot seek backwards")
+            raise InvalidFeatureError("Cannot seek backwards")
         while self.position < start:
             skipped = self.stream.read(min(start - self.position, 65536))
             if not skipped:
-                raise ValueError("Incomplete index")
+                raise InvalidIndexError("Incomplete index")
             self.position += len(skipped)
         data = bytearray()
         while len(data) < length:

@@ -5,6 +5,7 @@ from struct import Struct
 from typing import Any
 
 from flatgeobuf.column_meta import ColumnMeta
+from flatgeobuf.errors import InvalidFeatureError
 from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
@@ -37,7 +38,7 @@ def from_feature(
     columns = header.columns
     geometry = feature.Geometry()
     if not geometry:
-        raise ValueError("Feature has no geometry")
+        raise InvalidFeatureError("Feature has no geometry")
     simple_geometry = create_geometry(geometry, header.geometry_type)
     properties = parse_properties(feature, columns)
     return create_feature(simple_geometry, properties)
@@ -85,7 +86,7 @@ def parse_properties(
     def read(fmt):
         nonlocal offset
         if offset + fmt.size > len(data):
-            raise ValueError("Truncated property")
+            raise InvalidFeatureError("Truncated property")
         (value,) = fmt.unpack_from(data, offset)
         offset += fmt.size
         return value
@@ -93,7 +94,7 @@ def parse_properties(
     while offset < len(data):
         index = read(_INDEX)
         if index >= len(columns):
-            raise ValueError("Invalid property column index")
+            raise InvalidFeatureError("Invalid property column index")
         column = columns[index]
         include = selected is None or column.name in selected
         kind = column.type
@@ -101,7 +102,7 @@ def parse_properties(
             if not include:
                 offset += _NUMERIC[kind].size
                 if offset > len(data):
-                    raise ValueError("Truncated property")
+                    raise InvalidFeatureError("Truncated property")
                 continue
             value = read(_NUMERIC[kind])
         elif kind in (
@@ -113,7 +114,7 @@ def parse_properties(
             length = read(_LENGTH)
             end = offset + length
             if end > len(data):
-                raise ValueError("Truncated property value")
+                raise InvalidFeatureError("Truncated property value")
             if not include:
                 offset = end
                 continue
@@ -123,6 +124,6 @@ def parse_properties(
             if kind == ColumnType.Json:
                 value = json.loads(value)
         else:
-            raise ValueError(f"Unknown type {kind}")
+            raise InvalidFeatureError(f"Unknown type {kind}")
         properties[column.name] = value
     return properties

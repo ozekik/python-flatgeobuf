@@ -12,6 +12,7 @@ from geojson import (
     Polygon,
 )
 
+from flatgeobuf.errors import InvalidGeometryError
 from flatgeobuf.FlatGeobuf.Geometry import Geometry
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.generic.geometry import (
@@ -35,12 +36,12 @@ def parse_geometry(geometry) -> ParsedGeometry:
             ],
         }
     if kind not in ("Point", "MultiPoint", "LineString", "MultiLineString", "Polygon"):
-        raise ValueError(f"Unsupported geometry type {kind}")
+        raise InvalidGeometryError(f"Unsupported geometry type {kind}")
     cs = geometry["coordinates"]
     xy, z = [], []
     flat(cs, xy, z)
     if not xy or (z and len(z) * 2 != len(xy)):
-        raise ValueError("Empty or inconsistent geometry")
+        raise InvalidGeometryError("Empty or inconsistent geometry")
     ends = None
     if kind in ("Polygon", "MultiLineString") and len(cs) > 1:
         ends = list(accumulate(map(len, cs)))
@@ -75,7 +76,7 @@ def extract_parts(xy: list[float], z: list[float] | None, ends: list[int] | None
 def to_geojson_coordinates(geometry: Geometry, type: GeometryType):
     xy = geometry.XyAsNumpy()
     if isinstance(xy, int) and xy == 0:
-        raise ValueError("Geometry has no xy coordinates")
+        raise InvalidGeometryError("Geometry has no xy coordinates")
     else:
         xy = xy.tolist()
 
@@ -83,10 +84,10 @@ def to_geojson_coordinates(geometry: Geometry, type: GeometryType):
     z = z.tolist() if not (isinstance(z, int) and z == 0) else None
 
     if len(xy) % 2 or (z is not None and len(z) != len(xy) // 2):
-        raise ValueError("Invalid coordinate lengths")
+        raise InvalidGeometryError("Invalid coordinate lengths")
     if type == GeometryType.Point:
         if len(xy) != 2:
-            raise ValueError("Invalid point coordinates")
+            raise InvalidGeometryError("Invalid point coordinates")
         a = list(xy)
         if z:
             a.append(z[0])
@@ -99,7 +100,7 @@ def to_geojson_coordinates(geometry: Geometry, type: GeometryType):
         if ends and (
             ends[-1] != len(xy) // 2 or any(a >= b for a, b in zip([0] + ends, ends))
         ):
-            raise ValueError("Invalid geometry ends")
+            raise InvalidGeometryError("Invalid geometry ends")
         return extract_parts(xy, z, ends)
 
 
@@ -128,7 +129,7 @@ def from_geometry(geometry: Geometry, header_type: GeometryType):
         coordinates = [g.coordinates for g in geometries]
     else:
         if type not in _CLASSES:
-            raise ValueError(f"Unsupported geometry type {type}")
+            raise InvalidGeometryError(f"Unsupported geometry type {type}")
         coordinates = to_geojson_coordinates(geometry, type)
 
     # The geojson constructor rounds coordinates to six decimal places.
