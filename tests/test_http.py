@@ -61,3 +61,12 @@ def test_public_url():
         bbox=(-26.5699, 63.1191, -12.1087, 67.0137),
     )
     assert [f.properties["id"] for f in result.features] == ["ISL"]
+
+
+def test_async_invalid_version(http_server):
+    from flatgeobuf import load_http_async
+
+    base, files = http_server
+    files["/invalid-version"] = b"fgb\x04" + dataset()[4:]
+    with pytest.raises(ValueError, match="Not a FlatGeobuf"):
+        asyncio.run(load_http_async(base + "/invalid-version"))

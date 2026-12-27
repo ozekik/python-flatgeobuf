@@ -38,7 +38,8 @@ class AsyncRangeReader:
     @classmethod
     async def _open(cls, client) -> Self:
         prefix = await client.get_range_async(0, 12, 16384, "header")
-        if prefix[:3] != magicbytes[:3]:
+        # The last byte is a backward-compatible patch level.
+        if prefix[:7] != magicbytes[:7]:
             raise ValueError("Not a FlatGeobuf file")
         size = size_prefix(prefix[8:])
         if size > 10 * 1024 * 1024:

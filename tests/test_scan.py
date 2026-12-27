@@ -50,3 +50,15 @@ def test_scan(count):
     assert [f.geometry.coordinates for f in result.features] == [[1, 1]]
     with pytest.raises(ValueError):
         load(BytesIO(data[:-1]))
+
+
+@pytest.mark.parametrize("patch", [0, 1, 255])
+def test_patch_level(patch):
+    data = dataset()
+    assert not load(BytesIO(data[:7] + bytes([patch]) + data[8:])).features
+
+
+@pytest.mark.parametrize("prefix", [b"fgb\x04fgb", b"fgb\x03xxx"])
+def test_invalid_magic(prefix):
+    with pytest.raises(ValueError, match="Not a FlatGeobuf"):
+        load(BytesIO(prefix + dataset()[7:]))
