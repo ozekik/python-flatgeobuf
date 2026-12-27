@@ -1,0 +1,29 @@
+{
+  "content": [
+    {
+      "content": null,
+      "created": "2026-12-27T17:21:27.414242Z",
+      "format": null,
+      "hash": null,
+      "hash_algorithm": null,
+      "last_modified": "2026-12-27T17:21:27.414242Z",
+      "mimetype": null,
+      "name": "jupyterlite.ipynb",
+      "path": "generated/jupyterlite.ipynb",
+      "size": 2879,
+      "type": "notebook",
+      "writable": true
+    }
+  ],
+  "created": "2026-12-27T13:40:03.630227Z",
+  "format": "json",
+  "hash": null,
+  "hash_algorithm": null,
+  "last_modified": "2026-12-27T17:21:28.348655Z",
+  "mimetype": null,
+  "name": "generated",
+  "path": "generated",
+  "size": null,
+  "type": "directory",
+  "writable": true
+}
