@@ -112,3 +112,40 @@ def test_http_projection(http_server):
     result = load_http(url, **opts)
     assert [f.properties for f in result.features] == [{"id": "ISL"}]
     assert asyncio.run(load_http_async(url, **opts)) == result
+
+
+def test_reuse(http_server):
+    from contextlib import closing
+
+    from flatgeobuf import HTTPOptions
+
+    base, files = http_server
+    with closing(
+        HttpRangeClient(base + "/countries", HTTPOptions(keep_alive=True))
+    ) as client:
+        assert client.get_range(0, 12, "header") == files["/countries"][:12]
+        sock = client._connection.sock
+        assert sock is not None
+        assert client.get_range(12, 4, "header") == files["/countries"][12:16]
+        assert sock is client._connection.sock
+
+
+def test_response_checks(monkeypatch):
+    from io import BytesIO
+
+    from flatgeobuf.errors import RangeRequestError
+
+    client = HttpRangeClient("https://example.org/data")
+
+    def reply(body, etag):
+        response = BytesIO(body)
+        response.status = 206
+        response.headers = {"Content-Range": "bytes 0-3/8", "ETag": etag}
+        monkeypatch.setattr(client, "_open", lambda *args: response)
+
+    reply(b"abc", '"a"')
+    with pytest.raises(RangeRequestError, match="Incomplete"):
+        client.get_range(0, 4, "header")
+    reply(b"abcd", '"b"')
+    with pytest.raises(RangeRequestError, match="changed"):
+        client.get_range(0, 4, "header")

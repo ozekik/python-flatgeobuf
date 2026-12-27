@@ -10,6 +10,8 @@ def http_server():
     files = {"/countries": Path("tests/data/countries.fgb").read_bytes()}
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def do_GET(self):
             data = files[self.path]
             start, end = map(

@@ -5,8 +5,10 @@ import re
 import sys
 import urllib.request
 from dataclasses import dataclass, field
+from http.client import HTTPConnection, HTTPSConnection, IncompleteRead
 from tempfile import SpooledTemporaryFile
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 
 from flatgeobuf.errors import RangeRequestError
 from flatgeobuf.range_buffer import RangeBuffer
@@ -34,6 +36,7 @@ class HTTPOptions:
     timeout: float | None = None
     headers: dict[str, str] = field(default_factory=dict, repr=False)
     retries: int = 0
+    keep_alive: bool = False
     max_download_bytes: int | None = None
 
     def __post_init__(self):
@@ -53,8 +56,15 @@ class HttpRangeClient:
         self._full = None
         self.bytes_received = 0
         self.etag = None
+        self._connection = None
+
+    def _disconnect(self):
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
 
     def close(self):
+        self._disconnect()
         if self._full is not None:
             self._full.close()
             self._full = None
@@ -83,9 +93,28 @@ class HttpRangeClient:
                 ):
                     raise
                 exc.close()
-            except (URLError, TimeoutError, ConnectionError):
+                self._disconnect()
+            except (URLError, TimeoutError, ConnectionError, IncompleteRead):
+                self._disconnect()
                 if attempt == self.options.retries:
                     raise
+
+    def _open(self, req, **kwargs):
+        if not self.options.keep_alive:
+            return urllib.request.urlopen(req, **kwargs)
+        url = urlsplit(self.url)
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise RangeRequestError("Expected an HTTP URL")
+        if self._connection is None:
+            connection = HTTPSConnection if url.scheme == "https" else HTTPConnection
+            self._connection = connection(url.hostname, url.port, **kwargs)
+        self._connection.request("GET", req.selector, headers=dict(req.header_items()))
+        response = self._connection.getresponse()
+        if response.status >= 300:
+            raise HTTPError(
+                self.url, response.status, response.reason, response.headers, response
+            )
+        return response
 
     def _request(self, begin, length):
         self.requests_ever_made += 1
@@ -105,7 +134,7 @@ class HttpRangeClient:
                 if self.options.timeout is None
                 else {"timeout": self.options.timeout}
             )
-            response = urllib.request.urlopen(req, **kwargs)
+            response = self._open(req, **kwargs)
         except HTTPError as exc:
             # A scan with no declared feature count probes exactly at EOF.
             if (
@@ -145,7 +174,7 @@ class HttpRangeClient:
             match = re.fullmatch(
                 r"bytes (\d+)-(\d+)/(?:\d+|\*)",
                 response.headers.get("Content-Range", ""),
-                re.I,
+                re.IGNORECASE,
             )
             if response.status != 206 or not match:
                 raise RangeRequestError("Expected HTTP partial content")
