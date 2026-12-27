@@ -8,7 +8,9 @@ from flatgeobuf.generic.feature import ColumnType, parse_properties
 
 def decode(kind, data):
     feature = SimpleNamespace(
-        PropertiesLength=lambda: len(data), PropertiesAsNumpy=lambda: data or 0
+        PropertiesLength=lambda: len(data),
+        PropertiesAsNumpy=lambda: data or 0,
+        ColumnsLength=lambda: 0,
     )
     return parse_properties(feature, [SimpleNamespace(type=kind, name="x")])
 

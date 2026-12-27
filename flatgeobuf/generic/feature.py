@@ -9,7 +9,7 @@ from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.generic.geometry import ParsedGeometry, SimpleGeometry
-from flatgeobuf.header_meta import HeaderMeta
+from flatgeobuf.header_meta import HeaderMeta, read_columns
 
 
 class BaseFeature(metaclass=ABCMeta):
@@ -70,7 +70,11 @@ _LENGTH = Struct("<I")
 def parse_properties(
     feature: Feature, columns: list[ColumnMeta] | None = None
 ) -> dict[str, Any]:
-    if not columns or not feature.PropertiesLength():
+    if not feature.PropertiesLength():
+        return {}
+    if feature.ColumnsLength():
+        columns = read_columns(feature)
+    if not columns:
         return {}
     data = memoryview(feature.PropertiesAsNumpy())
     offset = 0
