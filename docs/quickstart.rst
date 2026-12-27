@@ -26,15 +26,14 @@ Select features by location
 
 Pass ``bbox=(min_x, min_y, max_x, max_y)`` in the file's coordinate system.
 For this dataset the coordinates are longitude and latitude in degrees.
-The box below surrounds Iceland.
 
 .. code-block:: python
 
-   bbox = (-26.5699, 63.1191, -12.1087, 67.0137)
+   bbox = (138.0, 35.0, 141.0, 37.0)
    with open("countries.fgb", "rb") as file:
        for feature in fgb.Reader(file, bbox=bbox):
            print(feature.properties["name"])
-   # Iceland
+   # Japan
 
 The filter returns whole features whose geometries intersect the box.
 It does not clip geometries to the box.
@@ -50,7 +49,7 @@ use the spatial index to skip unrelated parts of the file.
    url = "https://raw.githubusercontent.com/ozekik/python-flatgeobuf/master/tests/data/countries.fgb"
    result = fgb.load_http(url, bbox=bbox)
    print(result.features[0].properties["name"])
-   # Iceland
+   # Japan
 
 In a notebook with top-level ``await``, you can also use the async interfaces.
 
