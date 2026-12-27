@@ -8,6 +8,7 @@ from os import PathLike
 
 from geojson import FeatureCollection
 
+from flatgeobuf.bbox_filter import BBoxFilter
 from flatgeobuf.config import Config
 from flatgeobuf.file_reader import FileReader
 from flatgeobuf.generic import HeaderMetaFn
@@ -69,13 +70,36 @@ class _Query:
         limit: int | None = None,
         predicate: str = "intersects",
         config: Config | None = None,
+        bboxes: Collection[Rect] | None = None,
+        where=None,
+        precision: int | None = None,
+        binary: str = "bytes",
     ):
         if limit is not None and (not isinstance(limit, int) or limit < 0):
             raise ValueError("Invalid limit")
+        if bboxes is not None:
+            if bbox is not None or not bboxes:
+                raise ValueError("Specify either bbox or nonempty bboxes")
+            bboxes = tuple(bboxes)
+            for rect in bboxes:
+                BBoxFilter(rect)
+            bbox = tuple(
+                fn(r[i] for r in bboxes) for i, fn in enumerate((min, min, max, max))
+            )
+        if binary not in ("bytes", "base64"):
+            raise ValueError("Unknown binary encoding")
         self.limit = limit
         self.rect = bbox
         self.header_meta_fn = header_meta_fn
-        self.filters = dict(columns=columns, predicate=predicate, config=config)
+        self.filters = dict(
+            columns=columns,
+            predicate=predicate,
+            config=config,
+            bboxes=bboxes,
+            where=where,
+            precision=precision,
+            binary=binary,
+        )
 
     def __iter__(self):
         return self._iterate(False)

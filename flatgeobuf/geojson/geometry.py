@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from itertools import accumulate
 
+import numpy as np
 from geojson import (
     GeometryCollection,
     LineString,
@@ -18,7 +19,6 @@ from flatgeobuf.FlatGeobuf.GeometryType import GeometryType
 from flatgeobuf.generic.geometry import (
     ParsedGeometry,
     flat,
-    pair_flat_coordinates,
     to_geometry_type,
 )
 
@@ -55,53 +55,35 @@ def parse_gc(geometry: GeometryCollection) -> ParsedGeometry:
     }
 
 
-def extract_parts(xy: list[float], z: list[float] | None, ends: list[int] | None):
-    if ends is None or len(ends) == 0:
-        return [pair_flat_coordinates(xy, z)]
-
-    s = 0
-    xy_slices = [xy[s : (s := e << 1)] for e in ends]
-
-    z_slices = None
-    if z:
-        s = 0
-        z_slices = [z[s : (s := e)] for e in ends]
-
-    return [
-        pair_flat_coordinates(xy, z_slices[i] if z_slices else None)
-        for i, xy in enumerate(xy_slices)
-    ]
-
-
-def to_geojson_coordinates(geometry: Geometry, type: GeometryType):
+def to_geojson_coordinates(geometry: Geometry, type: int):
     xy = geometry.XyAsNumpy()
-    if isinstance(xy, int) and xy == 0:
-        raise InvalidGeometryError("Geometry has no xy coordinates")
-    else:
-        xy = xy.tolist()
-
+    if isinstance(xy, int) or not xy.size or xy.size % 2:
+        raise InvalidGeometryError("Invalid XY coordinate lengths")
+    points = xy.reshape(-1, 2)
     z = geometry.ZAsNumpy()
-    z = z.tolist() if not (isinstance(z, int) and z == 0) else None
-
-    if len(xy) % 2 or (z is not None and len(z) != len(xy) // 2):
-        raise InvalidGeometryError("Invalid coordinate lengths")
+    if not isinstance(z, int):
+        if len(z) != len(points):
+            raise InvalidGeometryError("Invalid Z coordinate lengths")
+        points = np.column_stack((points, z))
     if type == GeometryType.Point:
-        if len(xy) != 2:
+        if len(points) != 1:
             raise InvalidGeometryError("Invalid point coordinates")
-        a = list(xy)
-        if z:
-            a.append(z[0])
-        return a
-    elif type in [GeometryType.MultiPoint, GeometryType.LineString]:
-        return pair_flat_coordinates(xy, z)
-    elif type in [GeometryType.MultiLineString, GeometryType.Polygon]:
-        ends = geometry.EndsAsNumpy()
-        ends = ends.tolist() if not (isinstance(ends, int) and ends == 0) else None
-        if ends and (
-            ends[-1] != len(xy) // 2 or any(a >= b for a, b in zip([0] + ends, ends))
-        ):
+        return points[0].tolist()
+    if type in (GeometryType.MultiPoint, GeometryType.LineString):
+        return points.tolist()
+    ends = geometry.EndsAsNumpy()
+    if isinstance(ends, int) or not ends.size:
+        return [points.tolist()]
+    start = 0
+    parts = []
+    for end in ends.tolist():
+        if end <= start or end > len(points):
             raise InvalidGeometryError("Invalid geometry ends")
-        return extract_parts(xy, z, ends)
+        parts.append(points[start:end].tolist())
+        start = end
+    if start != len(points):
+        raise InvalidGeometryError("Invalid geometry ends")
+    return parts
 
 
 def from_geometry(geometry: Geometry, header_type: GeometryType):

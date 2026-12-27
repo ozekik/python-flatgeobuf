@@ -7,14 +7,26 @@ from flatgeobuf.generic import featurecollection as generic
 from flatgeobuf.geojson.feature import SKIP, from_feature
 
 
-def converter(rect, columns=None, predicate="intersects", as_shapely=False):
+def converter(
+    rect,
+    columns=None,
+    predicate="intersects",
+    as_shapely=False,
+    bboxes=None,
+    where=None,
+    precision=None,
+    binary="bytes",
+):
     if predicate not in ("intersects", "bbox"):
         raise ValueError("Unknown spatial predicate")
     if isinstance(columns, str):
         raise TypeError("columns must be a collection of names")
     return partial(
         from_feature,
-        spatial=BBoxFilter(rect) if rect is not None else None,
+        spatial=[BBoxFilter(r) for r in bboxes or ([rect] if rect is not None else [])],
+        where=where,
+        precision=precision,
+        binary=binary,
         selected=None if columns is None else frozenset(columns),
         predicate=predicate,
         as_shapely=as_shapely,

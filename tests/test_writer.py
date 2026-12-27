@@ -1,5 +1,7 @@
 from io import BytesIO
+
 import pytest
+
 import flatgeobuf as fgb
 
 
@@ -39,3 +41,33 @@ def test_empty_and_null():
     )
     with pytest.raises(ValueError, match="null"):
         fgb.dumps([{"geometry": None}], index_node_size=2)
+
+
+def test_advanced_query():
+    features = [
+        dict(
+            geometry={"type": "Point", "coordinates": [i + 0.123456789, 0]},
+            properties={"i": i, "blob": b"abc"},
+        )
+        for i in range(5)
+    ]
+    data = fgb.dumps(features, index_node_size=2)
+    options = dict(
+        bboxes=[(0, -1, 1, 1), (3, -1, 5, 1), (4, -1, 6, 1)],
+        where=lambda p: p["i"] % 2 == 0,
+        precision=2,
+        columns=["blob"],
+        binary="base64",
+    )
+    result = fgb.load(BytesIO(data), **options)
+    assert [f.geometry.coordinates[0] for f in result.features] == [0.12, 4.12]
+    assert result.features[0].properties == {"blob": "YWJj"}
+    assert len(list(fgb.Reader(BytesIO(data), **options).geometries())) == 2
+
+
+def test_bbox_predicate():
+    geometry = {"type": "LineString", "coordinates": [[0, 0], [2, 2]]}
+    data = fgb.dumps([{"geometry": geometry}])
+    rect = (0, 1, 0.5, 2)
+    assert not fgb.load(BytesIO(data), bbox=rect).features
+    assert fgb.load(BytesIO(data), bbox=rect, predicate="bbox").features
