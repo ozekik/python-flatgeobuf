@@ -11,6 +11,10 @@ from flatgeobuf.http_range_client import BufferedHttpRangeClient
 from flatgeobuf.packedrtree import PackedRTree, Rect, calc_tree_size
 
 
+MAX_BATCH_BYTES = 4 * 1024 * 1024
+MAX_BATCH_FEATURES = 1024
+
+
 def size_prefix(data: bytes) -> int:
     if len(data) != 4:
         raise ValueError("Incomplete size prefix")
@@ -102,9 +106,10 @@ class RangeReader:
         batch = []
         end = 0
         for offset, _, length in tree.stream_search(read_node):
-            if (
-                batch
-                and offset - end > Config.global_instance.extra_request_threshold()
+            if batch and (
+                offset - end > Config.global_instance.extra_request_threshold()
+                or len(batch) >= MAX_BATCH_FEATURES
+                or offset + (length or 4) - batch[0][0] > MAX_BATCH_BYTES
             ):
                 for feature in self.read_feature_batch(batch):
                     yield feature

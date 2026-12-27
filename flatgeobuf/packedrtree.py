@@ -7,6 +7,8 @@ from typing import (
     Annotated,
 )
 
+from collections import deque
+
 from .config import Config
 
 logger = getLogger(__name__)
@@ -88,10 +90,10 @@ class PackedRTree:
         self.first_leaf_node_idx = self.level_bounds[0][0]
         self.root_node_range = NodeRange((0, 0), len(self.level_bounds) - 1)
 
-        self.queue = [self.root_node_range]
+        self.queue = deque([self.root_node_range])
 
     def _prefetch(self):
-        self.node_range = self.queue.pop(0)
+        self.node_range = self.queue.popleft()
 
         logger.debug(f"popped node: {self.node_range}, queue_length: {len(self.queue)}")
 
@@ -150,6 +152,10 @@ class PackedRTree:
         if (
             nearest_node_range
             and nearest_node_range.level() == self.node_range.level() - 1
+            and first_child_node_idx
+            - nearest_node_range.start_node_idx()
+            + self.node_size
+            <= (4 * 1024 * 1024) // NODE_ITEM_BYTE_LEN
             and first_child_node_idx
             < nearest_node_range.end_node_idx() + extra_request_threshold_nodes
         ):

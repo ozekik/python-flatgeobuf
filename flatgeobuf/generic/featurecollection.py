@@ -35,10 +35,9 @@ def deserialize(
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
 
-    if not rect:
-        rect = [-float("inf"), -float("inf"), float("inf"), float("inf")]
+    features = reader._scan() if rect is None else reader.select_bbox(rect)
 
-    for feature in reader.select_bbox(rect):
+    for feature in features:
         yield from_feature(feature, reader.header)
 
 
@@ -67,10 +66,9 @@ async def deserialize_http_async(
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
 
-    if not rect:
-        rect = [-float("inf"), -float("inf"), float("inf"), float("inf")]
+    features = reader._scan() if rect is None else reader.select_bbox(rect)
 
-    async for feature in reader.select_bbox(rect):
+    async for feature in features:
         yield from_feature(feature, reader.header)
 
 
@@ -89,8 +87,7 @@ def deserialize_http(
     if header_meta_fn is not None:
         header_meta_fn(reader.header)
 
-    if not rect:
-        rect = [-float("inf"), -float("inf"), float("inf"), float("inf")]
+    features = reader._scan() if rect is None else reader.select_bbox(rect)
 
-    for feature in reader.select_bbox(rect):
+    for feature in features:
         yield from_feature(feature, reader.header)

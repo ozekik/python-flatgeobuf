@@ -75,3 +75,24 @@ def test_precision():
 def test_bad_bbox(bbox, indexed):
     with pytest.raises(ValueError, match="bbox"):
         load(BytesIO(dataset(1, indexed, [1])), bbox=bbox)
+
+
+def test_first_feature_read_ahead(monkeypatch):
+    from pathlib import Path
+    from flatgeobuf import Reader, http_reader
+
+    class Trace(BytesIO):
+        def read(self, size):
+            sizes.append(size)
+            return super().read(size)
+
+    data = Path("tests/data/countries.fgb").read_bytes()
+    sizes = []
+    first = next(iter(Reader(Trace(data))))
+    assert sum(sizes) <= 16384 + 65536
+    sizes.clear()
+    monkeypatch.setattr(http_reader, "MAX_BATCH_FEATURES", 2)
+    reader = Reader(Trace(data), bbox=(-180, -90, 180, 90))
+    assert next(iter(reader)) == first
+    assert sum(sizes) < len(data)
+    assert list(reader) == list(Reader(BytesIO(data)))
