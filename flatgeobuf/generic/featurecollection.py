@@ -35,7 +35,7 @@ def deserialize(
 ) -> Generator[Any, None, None]:
     """Deserialize a FlatGeobuf byte stream to a list of BaseFeature."""
 
-    if data.seekable():
+    if not hasattr(data, "seekable") or data.seekable():
         reader = FileReader.load(data)
     else:
         reader = RangeReader._open(SyncForwardClient(data))

@@ -153,3 +153,11 @@ def test_feature_limit_and_corrupt_index():
     data[12 + int.from_bytes(data[8:12], "little") + 32] = 0
     with pytest.raises(InvalidIndexError, match="child"):
         load(BytesIO(data), bbox=(0, 0, 2, 2))
+
+
+def test_mmap():
+    import mmap
+
+    with open("tests/data/countries.fgb", "rb") as f:
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+            assert load(mapped, limit=2) == load(f, limit=2)
