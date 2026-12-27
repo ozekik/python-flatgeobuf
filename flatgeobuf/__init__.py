@@ -1,3 +1,6 @@
+from flatgeobuf.geojson.featurecollection import (
+    deserialize_stream as deserialize_stream,
+)
 from flatgeobuf.geojson.reader import (
     HTTPReader,  # noqa: F401
     Reader,  # noqa: F401

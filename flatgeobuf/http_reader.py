@@ -149,3 +149,28 @@ class HTTPReader(RangeReader):
 
     def build_feature_client(self) -> BufferedHttpRangeClient:
         return BufferedHttpRangeClient(self.header_client.http_client)
+
+
+class ForwardClient:
+    """Adapt sequential reads to the header and scan range requests."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.position = 0
+
+    def get_range(self, start, length, min_req_length, purpose):
+        if start < self.position:
+            raise ValueError("Cannot seek backwards")
+        while self.position < start:
+            skipped = self.stream.read(min(start - self.position, 65536))
+            if not skipped:
+                raise ValueError("Incomplete index")
+            self.position += len(skipped)
+        data = bytearray()
+        while len(data) < length:
+            chunk = self.stream.read(min(length - len(data), 65536))
+            if not chunk:
+                break
+            data.extend(chunk)
+        self.position += len(data)
+        return data

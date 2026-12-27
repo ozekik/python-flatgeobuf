@@ -6,13 +6,18 @@ from io import BufferedIOBase
 from logging import getLogger
 from typing import Any
 
-from flatgeobuf.async_http_reader import AsyncHTTPReader
+from flatgeobuf.async_http_reader import (
+    AsyncHTTPReader,
+    AsyncRangeReader,
+    ForwardClient,
+)
 from flatgeobuf.file_reader import FileReader
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.generic.feature import BaseFeature
 from flatgeobuf.header_meta import HeaderMeta
 from flatgeobuf.http_range_client import HttpRangeClient
-from flatgeobuf.http_reader import HTTPReader
+from flatgeobuf.http_reader import ForwardClient as SyncForwardClient
+from flatgeobuf.http_reader import HTTPReader, RangeReader
 from flatgeobuf.packedrtree import Rect
 
 logger = getLogger(__name__)
@@ -29,7 +34,11 @@ def deserialize(
 ) -> Generator[Any, None, None]:
     """Deserialize a FlatGeobuf byte stream to a list of BaseFeature."""
 
-    reader = FileReader.load(data)
+    if data.seekable():
+        reader = FileReader.load(data)
+    else:
+        reader = RangeReader._open(SyncForwardClient(data))
+        rect = None
 
     logger.debug("opened reader")
 
@@ -49,7 +58,11 @@ async def deserialize_stream(
 ) -> AsyncGenerator[Any, None]:
     """Deserialize a FlatGeobuf async byte stream to a list of BaseFeature."""
 
-    raise NotImplementedError()
+    reader = await AsyncRangeReader._open(ForwardClient(stream))
+    if header_meta_fn is not None:
+        header_meta_fn(reader.header)
+    async for feature in reader._scan():
+        yield from_feature(feature, reader.header)
 
 
 async def deserialize_http_async(

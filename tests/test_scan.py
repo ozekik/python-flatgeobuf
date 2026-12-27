@@ -111,3 +111,32 @@ def test_project_and_inspect():
     assert list(features[0].properties) == ["id"]
     assert not next(iter(Reader(path, columns=[]))).properties
     assert len(list(Reader(path, limit=2).geometries())) == 2
+
+
+@pytest.mark.parametrize("indexed", [False, True])
+def test_stream(indexed):
+    import asyncio
+
+    from flatgeobuf import deserialize_stream
+
+    data = dataset(1, indexed, [1])
+
+    class Pipe(BytesIO):
+        def seekable(self):
+            return False
+
+        def read(self, n):
+            return super().read(min(n, 3))
+
+    assert load(Pipe(data)) == load(BytesIO(data))
+    assert not load(Pipe(data), bbox=(2, 2, 4, 4)).features
+
+    async def run(raw):
+        stream = asyncio.StreamReader()
+        stream.feed_data(raw)
+        stream.feed_eof()
+        return [f async for f in deserialize_stream(stream)]
+
+    assert asyncio.run(run(data)) == load(BytesIO(data)).features
+    with pytest.raises(ValueError):
+        asyncio.run(run(data[:-1]))
