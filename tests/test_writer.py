@@ -42,6 +42,7 @@ def test_properties_and_z():
         ([2**64 - 1, 0], ColumnType.ULong),
         ([-(2**63), 2**63 - 1], ColumnType.Long),
         ([2**63, "unknown"], ColumnType.Json),
+        ([-1, 2**63, "unknown"], ColumnType.Json),
     ],
 )
 def test_integer_column_roundtrip(values, kind):
@@ -49,6 +50,12 @@ def test_integer_column_roundtrip(values, kind):
     assert fgb.inspect(BytesIO(data)).columns[0].type == kind
     result = fgb.load(BytesIO(data))
     assert [f.properties["cell_id"] for f in result.features] == values
+
+
+@pytest.mark.parametrize("values", [[-1, 2**63], [2**63, -1], [2**64], [-(2**63) - 1]])
+def test_integer_column_overflow(values):
+    with pytest.raises(OverflowError, match="cell_id.*64-bit"):
+        fgb.dumps([{"properties": {"cell_id": v}} for v in values])
 
 
 def test_empty_and_null():

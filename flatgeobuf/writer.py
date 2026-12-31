@@ -22,8 +22,7 @@ from flatgeobuf.packedrtree import _NODE, generate_level_bounds
 
 def _schema(features):
     kinds = {}
-    needs_unsigned = set()
-    outside_unsigned = set()
+    integer_ranges = {}
     for feature in features:
         for name, value in (feature.get("properties") or {}).items():
             if not isinstance(name, str) or not name:
@@ -42,18 +41,22 @@ def _schema(features):
             if kind is None:
                 raise TypeError(f"Unsupported value for {name}")
             if kind == CT.Long:
-                if not 0 <= value < 2**64:
-                    outside_unsigned.add(name)
-                elif value >= 2**63:
-                    needs_unsigned.add(name)
+                low, high = integer_ranges.get(name, (value, value))
+                integer_ranges[name] = min(low, value), max(high, value)
             previous = kinds.setdefault(name, kind)
             if previous != kind:
                 if CT.Binary in (previous, kind):
                     raise TypeError(f"Incompatible types for {name}")
                 kinds[name] = CT.Json
-    for name in needs_unsigned - outside_unsigned:
-        if kinds[name] == CT.Long:
+    for name, (low, high) in integer_ranges.items():
+        if kinds[name] != CT.Long or -(2**63) <= low <= high < 2**63:
+            continue
+        if 0 <= low <= high < 2**64:
             kinds[name] = CT.ULong
+        else:
+            raise OverflowError(
+                f"Column {name!r} cannot fit in a signed or unsigned 64-bit integer"
+            )
     return kinds
 
 
