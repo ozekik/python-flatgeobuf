@@ -27,6 +27,21 @@ def test_geopandas(tmp_path):
     assert list(frame.columns) == ["id", "geometry"]
 
 
+@pytest.mark.parametrize(
+    "value, dtype",
+    [(-(2**53 + 1), "Int64"), (2**63 + 1, "UInt64"), (2**64 - 1, "UInt64")],
+)
+def test_geopandas_nullable_integers(tmp_path, value, dtype):
+    pytest.importorskip("geopandas")
+    out = tmp_path / "ids.fgb"
+    dump([{"properties": {"id": v}} for v in (None, value, 0)], out)
+    ids = Reader(out).to_geopandas()["id"]
+    assert str(ids.dtype) == dtype
+    assert ids.isna().tolist() == [True, False, False]
+    assert int(ids[1]) == value
+    assert ids[2] == 0
+
+
 def test_fsspec():
     fsspec = pytest.importorskip("fsspec")
     with fsspec.open("memory://test.fgb", "wb") as out:

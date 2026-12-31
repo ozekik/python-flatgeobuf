@@ -33,6 +33,7 @@ def _crs(header):
 
 def to_geopandas(reader):
     import geopandas as gpd
+    import pandas as pd
 
     headers, features = _capture(reader)
     rows = []
@@ -42,8 +43,19 @@ def to_geopandas(reader):
             raise ValueError("Reserved column name: geometry")
         rows.append(feature.properties)
         geometries.append(shape(feature.geometry) if feature.geometry else None)
+    # Build nullable integers from the original values before pandas infers floats.
+    types = {CT.Long: "Int64", CT.ULong: "UInt64"}
+    columns = (headers[0].columns or []) if headers else []
+    dtypes = {c.name: types[c.type] for c in columns if c.type in types}
+    data = {}
+    for name in dict.fromkeys(key for row in rows for key in row):
+        values = [row.get(name) for row in rows]
+        data[name] = pd.array(values, dtype=dtypes[name]) if name in dtypes else values
     return gpd.GeoDataFrame(
-        rows, geometry=geometries, crs=_crs(headers[0]) if headers else None
+        data,
+        index=range(len(rows)),
+        geometry=geometries,
+        crs=_crs(headers[0]) if headers else None,
     )
 
 
