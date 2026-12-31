@@ -54,6 +54,20 @@ jobs:
           path: .coverage
           include-hidden-files: true
 
+  interop:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - name: Test optional integrations
+        run: >-
+          uv run --locked --no-dev --group test
+          --with geopandas --with pyarrow --with fsspec
+          python -m pytest -v tests/test_interop.py
+
   coverage:
     needs: build
     if: github.ref_type != 'tag'
