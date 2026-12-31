@@ -412,8 +412,8 @@
 <dl class="simple">
 <dt><code class="docutils literal notranslate"><span class="pre">bbox</span></code> and <code class="docutils literal notranslate"><span class="pre">bboxes</span></code></dt><dd><p>Supply finite, ordered bounds as <code class="docutils literal notranslate"><span class="pre">(min_x,</span> <span class="pre">min_y,</span> <span class="pre">max_x,</span> <span class="pre">max_y)</span></code> in
 the dataset CRS. For multiple boxes, pass <code class="docutils literal notranslate"><span class="pre">bboxes=[...]</span></code> alone.
-One query covers the combined envelope. The reader tests each candidate
-against the individual boxes and emits it at most once.</p>
+A single index traversal tests nodes against the individual boxes.
+Overlapping boxes return each match once, in file order.</p>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">predicate</span></code></dt><dd><p>The default <code class="docutils literal notranslate"><span class="pre">&quot;intersects&quot;</span></code> tests the geometry. Use <code class="docutils literal notranslate"><span class="pre">&quot;bbox&quot;</span></code> to test
 its envelope, which can include additional features.</p>

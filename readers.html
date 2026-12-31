@@ -450,19 +450,21 @@ for the corresponding tabular output. Both reserve the column name <code class="
 <dt class="sig sig-object py" id="flatgeobuf.Reader.geometries">
 <span class="sig-prename descclassname"><span class="pre">Reader.</span></span><span class="sig-name descname"><span class="pre">geometries</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#flatgeobuf.Reader.geometries" title="Link to this definition">#</a></dt>
 <dd><p>Yield Shapely geometries, including None for null geometries.</p>
-<p>Coordinates retain full precision. Spatial queries exclude null geometries.</p>
+<p>Coordinates retain full precision unless you set <code class="docutils literal notranslate"><span class="pre">precision</span></code>. Spatial queries exclude null geometries.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="flatgeobuf.Reader.to_geopandas">
 <span class="sig-prename descclassname"><span class="pre">Reader.</span></span><span class="sig-name descname"><span class="pre">to_geopandas</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#flatgeobuf.Reader.to_geopandas" title="Link to this definition">#</a></dt>
-<dd><p>Build a GeoDataFrame using the header CRS when available.</p>
+<dd><p>Build a GeoDataFrame using the header CRS when available.
+Empty results retain the projected header columns and their types.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="flatgeobuf.Reader.iter_batches">
 <span class="sig-prename descclassname"><span class="pre">Reader.</span></span><span class="sig-name descname"><span class="pre">iter_batches</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">batch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">65536</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#flatgeobuf.Reader.iter_batches" title="Link to this definition">#</a></dt>
 <dd><p>Yield PyArrow RecordBatches with WKB geometry and UTF-8 JSON properties.
+Binary columns use Arrow strings when <code class="docutils literal notranslate"><span class="pre">binary=&quot;base64&quot;</span></code>.
 This requires a shared header schema. Set <code class="docutils literal notranslate"><span class="pre">batch_size</span></code> to control rows per batch.</p>
 </dd></dl>
 

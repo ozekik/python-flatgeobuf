@@ -197,6 +197,8 @@
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="../../../loaders.html">Loaders</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../readers.html">Readers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../options.html">Read options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../writers.html">Writers</a></li>
 </ul>
 
     </div>
@@ -341,7 +343,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.header_meta</span><span class="w"> </span><span class="kn">import</span> <span class="n">HeaderMeta</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.http_range_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTTPOptions</span><span class="p">,</span> <span class="n">HttpRangeClient</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.http_reader</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTTPReader</span> <span class="k">as</span> <span class="n">RangeReader</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.packedrtree</span><span class="w"> </span><span class="kn">import</span> <span class="n">Rect</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.packedrtree</span><span class="w"> </span><span class="kn">import</span> <span class="n">MultiBounds</span><span class="p">,</span> <span class="n">Rect</span>
 
 <span class="n">Source</span> <span class="o">=</span> <span class="n">BufferedIOBase</span> <span class="o">|</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">PathLike</span>
 
@@ -354,15 +356,21 @@
     <span class="p">)</span>
 
 
+<div class="viewcode-block" id="inspect">
+<a class="viewcode-back" href="../../../loaders.html#flatgeobuf.inspect">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">inspect</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="n">Source</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HeaderMeta</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Read the header without decoding features."""</span>
     <span class="k">with</span> <span class="n">_open</span><span class="p">(</span><span class="n">file</span><span class="p">)</span> <span class="k">as</span> <span class="n">stream</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">FileReader</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span><span class="o">.</span><span class="n">header</span>
+        <span class="k">return</span> <span class="n">FileReader</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span><span class="o">.</span><span class="n">header</span></div>
 
 
+
+<div class="viewcode-block" id="inspect_http">
+<a class="viewcode-back" href="../../../loaders.html#flatgeobuf.inspect_http">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">inspect_http</span><span class="p">(</span><span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">options</span><span class="p">:</span> <span class="n">HTTPOptions</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">HeaderMeta</span><span class="p">:</span>
     <span class="k">with</span> <span class="n">closing</span><span class="p">(</span><span class="n">HttpRangeClient</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">options</span><span class="p">))</span> <span class="k">as</span> <span class="n">client</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">RangeReader</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">client</span><span class="p">)</span><span class="o">.</span><span class="n">header</span>
+        <span class="k">return</span> <span class="n">RangeReader</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">client</span><span class="p">)</span><span class="o">.</span><span class="n">header</span></div>
+
 
 
 <div class="viewcode-block" id="load">
@@ -410,26 +418,22 @@
         <span class="k">if</span> <span class="n">bboxes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">bbox</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">bboxes</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Specify either bbox or nonempty bboxes"</span><span class="p">)</span>
-            <span class="n">bboxes</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">bboxes</span><span class="p">)</span>
-            <span class="k">for</span> <span class="n">rect</span> <span class="ow">in</span> <span class="n">bboxes</span><span class="p">:</span>
+            <span class="n">bbox</span> <span class="o">=</span> <span class="n">MultiBounds</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">bboxes</span><span class="p">))</span>
+            <span class="k">for</span> <span class="n">rect</span> <span class="ow">in</span> <span class="n">bbox</span><span class="o">.</span><span class="n">boxes</span><span class="p">:</span>
                 <span class="n">BBoxFilter</span><span class="p">(</span><span class="n">rect</span><span class="p">)</span>
-            <span class="n">bbox</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
-                <span class="n">fn</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">bboxes</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">fn</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">((</span><span class="nb">min</span><span class="p">,</span> <span class="nb">min</span><span class="p">,</span> <span class="nb">max</span><span class="p">,</span> <span class="nb">max</span><span class="p">))</span>
-            <span class="p">)</span>
         <span class="k">if</span> <span class="n">binary</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"bytes"</span><span class="p">,</span> <span class="s2">"base64"</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Unknown binary encoding"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">limit</span> <span class="o">=</span> <span class="n">limit</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">rect</span> <span class="o">=</span> <span class="n">bbox</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">header_meta_fn</span> <span class="o">=</span> <span class="n">header_meta_fn</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">filters</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span>
-            <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span>
-            <span class="n">predicate</span><span class="o">=</span><span class="n">predicate</span><span class="p">,</span>
-            <span class="n">config</span><span class="o">=</span><span class="n">config</span><span class="p">,</span>
-            <span class="n">bboxes</span><span class="o">=</span><span class="n">bboxes</span><span class="p">,</span>
-            <span class="n">where</span><span class="o">=</span><span class="n">where</span><span class="p">,</span>
-            <span class="n">precision</span><span class="o">=</span><span class="n">precision</span><span class="p">,</span>
-            <span class="n">binary</span><span class="o">=</span><span class="n">binary</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">filters</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s2">"columns"</span><span class="p">:</span> <span class="n">columns</span><span class="p">,</span>
+            <span class="s2">"predicate"</span><span class="p">:</span> <span class="n">predicate</span><span class="p">,</span>
+            <span class="s2">"config"</span><span class="p">:</span> <span class="n">config</span><span class="p">,</span>
+            <span class="s2">"where"</span><span class="p">:</span> <span class="n">where</span><span class="p">,</span>
+            <span class="s2">"precision"</span><span class="p">:</span> <span class="n">precision</span><span class="p">,</span>
+            <span class="s2">"binary"</span><span class="p">:</span> <span class="n">binary</span><span class="p">,</span>
+        <span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_iterate</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>

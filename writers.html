@@ -373,7 +373,9 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flatgeobuf.dump"><code class="docutils literal notranslate"><span class="pre">dump()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flatgeobuf.dumps"><code class="docutils literal notranslate"><span class="pre">dumps()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#spatial-index-and-metadata">Spatial index and metadata</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#property-types">Property types</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#dimensions">Dimensions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#output-limits">Output limits</a></li>
 </ul>
             </nav>
         </div>
@@ -388,7 +390,8 @@
   <section id="writers">
 <h1>Writers<a class="headerlink" href="#writers" title="Link to this heading">#</a></h1>
 <p>Pass a GeoJSON FeatureCollection or an iterable of features. The writer
-materializes the input to infer a shared schema and preserves input order.</p>
+preserves input order by default. Schema inference buffers one-shot
+iterators and spills to disk after 4 MiB.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">flatgeobuf</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">fgb</span>
 
 <span class="n">features</span> <span class="o">=</span> <span class="n">fgb</span><span class="o">.</span><span class="n">Reader</span><span class="p">(</span><span class="s2">"countries.fgb"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
@@ -398,7 +401,7 @@ materializes the input to infer a shared schema and preserves input order.</p>
 </div>
 <dl class="py function">
 <dt class="sig sig-object py" id="flatgeobuf.dump">
-<span class="sig-prename descclassname"><span class="pre">flatgeobuf.</span></span><span class="sig-name descname"><span class="pre">dump</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">collection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">index_node_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'features'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">epsg</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/flatgeobuf/writer.html#dump"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#flatgeobuf.dump" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">flatgeobuf.</span></span><span class="sig-name descname"><span class="pre">dump</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">collection</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">index_node_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'features'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">epsg</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">schema</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hilbert_sort</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/flatgeobuf/writer.html#dump"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#flatgeobuf.dump" title="Link to this definition">#</a></dt>
 <dd><p>Write a FeatureCollection or iterable of features to a path or binary stream.</p>
 </dd></dl>
 
@@ -412,15 +415,41 @@ materializes the input to infer a shared schema and preserves input order.</p>
 <h2>Spatial index and metadata<a class="headerlink" href="#spatial-index-and-metadata" title="Link to this heading">#</a></h2>
 <p>The default <code class="docutils literal notranslate"><span class="pre">index_node_size=0</span></code> omits the index. Values from 2 through
 65535 enable a packed index. Null geometries require an unindexed file.
+Set <code class="docutils literal notranslate"><span class="pre">hilbert_sort=True</span></code> with an index to group nearby features by
+the Hilbert order of their bounding box centers. This changes file order
+and uses additional memory for offsets during sorting.
 Supply the CRS and dataset name explicitly with <code class="docutils literal notranslate"><span class="pre">epsg</span></code> and <code class="docutils literal notranslate"><span class="pre">name</span></code>.
 The writer omits feature IDs outside properties, null property values
 and original column metadata.</p>
 </section>
+<section id="property-types">
+<h2>Property types<a class="headerlink" href="#property-types" title="Link to this heading">#</a></h2>
+<p>Integer columns use signed 64-bit <code class="docutils literal notranslate"><span class="pre">Long</span></code> or, when necessary,
+unsigned 64-bit <code class="docutils literal notranslate"><span class="pre">ULong</span></code>. If neither can represent all values,
+the writer raises <code class="docutils literal notranslate"><span class="pre">OverflowError</span></code>.</p>
+<p>Mixed types use <code class="docutils literal notranslate"><span class="pre">Json</span></code> unless binary values are involved, in which
+case the writer raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. Null values are ignored during
+type inference.</p>
+<p>Pass a complete schema such as <code class="docutils literal notranslate"><span class="pre">schema={&quot;id&quot;:</span> <span class="pre">&quot;ULong&quot;,</span> <span class="pre">&quot;label&quot;:</span> <span class="pre">&quot;String&quot;}</span></code>
+to encode iterators in one pass and retain columns containing only nulls.
+Use FlatGeobuf type names (Bool, Byte, UByte, Short, UShort, Int, UInt,
+Long, ULong, Float, Double, String, DateTime, Binary or Json).
+Supply DateTime values as strings. Undeclared non-null properties raise an error.</p>
+</section>
 <section id="dimensions">
 <h2>Dimensions<a class="headerlink" href="#dimensions" title="Link to this heading">#</a></h2>
-<p>Use nonempty geometries with consistent dimensions. The GeoJSON reader
+<p>Use nonempty geometries with finite coordinates and consistent dimensions.
+Polygon rings must be closed and contain at least four positions.
+TM values must be unsigned 64-bit integers. The GeoJSON reader
 and writer preserve M, T and TM as <code class="docutils literal notranslate"><span class="pre">fgb:m</span></code>, <code class="docutils literal notranslate"><span class="pre">fgb:t</span></code> and <code class="docutils literal notranslate"><span class="pre">fgb:tm</span></code> arrays
 in vertex order. GeometryCollection children carry their own arrays.</p>
+</section>
+<section id="output-limits">
+<h2>Output limits<a class="headerlink" href="#output-limits" title="Link to this heading">#</a></h2>
+<p>The header may contain up to 10 MiB, excluding its size prefix.
+Writing at position zero replaces the contents of a seekable stream
+when it supports truncation. At other positions the writer leaves
+any trailing data intact.</p>
 </section>
 </section>
 
@@ -465,7 +494,9 @@ in vertex order. GeometryCollection children carry their own arrays.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flatgeobuf.dump"><code class="docutils literal notranslate"><span class="pre">dump()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flatgeobuf.dumps"><code class="docutils literal notranslate"><span class="pre">dumps()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#spatial-index-and-metadata">Spatial index and metadata</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#property-types">Property types</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#dimensions">Dimensions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#output-limits">Output limits</a></li>
 </ul>
   </nav></div>
 

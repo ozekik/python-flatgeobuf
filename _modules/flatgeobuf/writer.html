@@ -321,10 +321,12 @@
                 <article class="bd-article">
                   
   <h1>Source code for flatgeobuf.writer</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""Encode GeoJSON features in input order."""</span>
+<span></span><span class="sd">"""Encode GeoJSON features as FlatGeobuf."""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">io</span><span class="w"> </span><span class="kn">import</span> <span class="n">BytesIO</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pickle</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span><span class="p">,</span> <span class="n">nullcontext</span><span class="p">,</span> <span class="n">suppress</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">io</span><span class="w"> </span><span class="kn">import</span> <span class="n">BytesIO</span><span class="p">,</span> <span class="n">UnsupportedOperation</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">os</span><span class="w"> </span><span class="kn">import</span> <span class="n">PathLike</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">shutil</span><span class="w"> </span><span class="kn">import</span> <span class="n">copyfileobj</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">struct</span><span class="w"> </span><span class="kn">import</span> <span class="n">pack</span>
@@ -334,7 +336,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">shapely.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">shape</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">magicbytes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_HEADER_BYTES</span><span class="p">,</span> <span class="n">magicbytes</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">InvalidHeaderError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.FlatGeobuf</span><span class="w"> </span><span class="kn">import</span> <span class="n">Column</span><span class="p">,</span> <span class="n">Crs</span><span class="p">,</span> <span class="n">Feature</span><span class="p">,</span> <span class="n">Header</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.FlatGeobuf.ColumnType</span><span class="w"> </span><span class="kn">import</span> <span class="n">ColumnType</span> <span class="k">as</span> <span class="n">CT</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.generic.feature</span><span class="w"> </span><span class="kn">import</span> <span class="n">_NUMERIC</span>
@@ -342,9 +345,49 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.geojson.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_geometry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">flatgeobuf.packedrtree</span><span class="w"> </span><span class="kn">import</span> <span class="n">_NODE</span><span class="p">,</span> <span class="n">generate_level_bounds</span>
 
+<span class="n">_SPOOL_LIMIT</span> <span class="o">=</span> <span class="mi">4</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_prepare</span><span class="p">(</span><span class="n">features</span><span class="p">,</span> <span class="n">schema</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">schema</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">kinds</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">schema</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">name</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected nonempty column name"</span><span class="p">)</span>
+            <span class="n">kind</span> <span class="o">=</span> <span class="nb">vars</span><span class="p">(</span><span class="n">CT</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">label</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">kind</span> <span class="ow">not</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">CT</span><span class="o">.</span><span class="n">Binary</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown column type </span><span class="si">{</span><span class="n">label</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">kinds</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">kind</span>
+        <span class="k">yield</span> <span class="n">kinds</span><span class="p">,</span> <span class="n">features</span>
+    <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">features</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
+        <span class="k">yield</span> <span class="n">_schema</span><span class="p">(</span><span class="n">features</span><span class="p">),</span> <span class="n">features</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># Snapshot each yield before the producer can mutate it. Only replay</span>
+        <span class="c1"># records written here, never deserialize external files with pickle.</span>
+        <span class="k">with</span> <span class="n">SpooledTemporaryFile</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="n">_SPOOL_LIMIT</span><span class="p">)</span> <span class="k">as</span> <span class="n">spool</span><span class="p">:</span>
+
+            <span class="k">def</span><span class="w"> </span><span class="nf">snapshot</span><span class="p">():</span>
+                <span class="k">for</span> <span class="n">feature</span> <span class="ow">in</span> <span class="n">features</span><span class="p">:</span>
+                    <span class="n">pickle</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span>
+                        <span class="p">(</span><span class="n">feature</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"geometry"</span><span class="p">),</span> <span class="n">feature</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"properties"</span><span class="p">)),</span> <span class="n">spool</span>
+                    <span class="p">)</span>
+                    <span class="k">yield</span> <span class="n">feature</span>
+
+            <span class="k">def</span><span class="w"> </span><span class="nf">replay</span><span class="p">():</span>
+                <span class="k">while</span> <span class="n">spool</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">end</span><span class="p">:</span>
+                    <span class="n">geometry</span><span class="p">,</span> <span class="n">properties</span> <span class="o">=</span> <span class="n">pickle</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">spool</span><span class="p">)</span>
+                    <span class="k">yield</span> <span class="p">{</span><span class="s2">"geometry"</span><span class="p">:</span> <span class="n">geometry</span><span class="p">,</span> <span class="s2">"properties"</span><span class="p">:</span> <span class="n">properties</span><span class="p">}</span>
+
+            <span class="n">kinds</span> <span class="o">=</span> <span class="n">_schema</span><span class="p">(</span><span class="n">snapshot</span><span class="p">())</span>
+            <span class="n">end</span> <span class="o">=</span> <span class="n">spool</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span>
+            <span class="n">spool</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="k">yield</span> <span class="n">kinds</span><span class="p">,</span> <span class="n">replay</span><span class="p">()</span>
+
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_schema</span><span class="p">(</span><span class="n">features</span><span class="p">):</span>
     <span class="n">kinds</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">integer_ranges</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">feature</span> <span class="ow">in</span> <span class="n">features</span><span class="p">:</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="n">feature</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"properties"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">name</span><span class="p">:</span>
@@ -362,15 +405,31 @@
             <span class="p">}</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
             <span class="k">if</span> <span class="n">kind</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported value for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">CT</span><span class="o">.</span><span class="n">Long</span><span class="p">:</span>
+                <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="n">integer_ranges</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">value</span><span class="p">))</span>
+                <span class="n">integer_ranges</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">value</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">high</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
             <span class="n">previous</span> <span class="o">=</span> <span class="n">kinds</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">previous</span> <span class="o">!=</span> <span class="n">kind</span><span class="p">:</span>
                 <span class="k">if</span> <span class="n">CT</span><span class="o">.</span><span class="n">Binary</span> <span class="ow">in</span> <span class="p">(</span><span class="n">previous</span><span class="p">,</span> <span class="n">kind</span><span class="p">):</span>
                     <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Incompatible types for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
                 <span class="n">kinds</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">CT</span><span class="o">.</span><span class="n">Json</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">)</span> <span class="ow">in</span> <span class="n">integer_ranges</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">kinds</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">!=</span> <span class="n">CT</span><span class="o">.</span><span class="n">Long</span> <span class="ow">or</span> <span class="o">-</span><span class="p">(</span><span class="mi">2</span><span class="o">**</span><span class="mi">63</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">low</span> <span class="o">&lt;=</span> <span class="n">high</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="o">**</span><span class="mi">63</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">low</span> <span class="o">&lt;=</span> <span class="n">high</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="o">**</span><span class="mi">64</span><span class="p">:</span>
+            <span class="n">kinds</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">CT</span><span class="o">.</span><span class="n">ULong</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">OverflowError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Column </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> cannot fit in a signed or unsigned 64-bit integer"</span>
+            <span class="p">)</span>
     <span class="k">return</span> <span class="n">kinds</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_properties</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">properties</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">unknown</span> <span class="o">:=</span> <span class="p">{</span>
+        <span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">properties</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">schema</span> <span class="ow">and</span> <span class="n">v</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="p">}:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Undeclared columns: </span><span class="si">{</span><span class="n">unknown</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">data</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">kind</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">schema</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>
         <span class="n">value</span> <span class="o">=</span> <span class="n">properties</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
@@ -378,10 +437,14 @@
             <span class="k">continue</span>
         <span class="n">data</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">pack</span><span class="p">(</span><span class="s2">"&lt;H"</span><span class="p">,</span> <span class="n">index</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">kind</span> <span class="ow">in</span> <span class="n">_NUMERIC</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">CT</span><span class="o">.</span><span class="n">Bool</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expected boolean for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">data</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_NUMERIC</span><span class="p">[</span><span class="n">kind</span><span class="p">]</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">CT</span><span class="o">.</span><span class="n">Json</span><span class="p">:</span>
                 <span class="n">value</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">allow_nan</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">bytes</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">CT</span><span class="o">.</span><span class="n">Binary</span> <span class="k">else</span> <span class="nb">str</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Incompatible value for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
             <span class="n">raw</span> <span class="o">=</span> <span class="n">value</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">CT</span><span class="o">.</span><span class="n">Binary</span> <span class="k">else</span> <span class="n">value</span><span class="o">.</span><span class="n">encode</span><span class="p">()</span>
             <span class="n">data</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">pack</span><span class="p">(</span><span class="s2">"&lt;I"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">raw</span><span class="p">)))</span>
             <span class="n">data</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
@@ -395,6 +458,43 @@
         <span class="nb">max</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">items</span><span class="p">),</span>
         <span class="nb">max</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">items</span><span class="p">),</span>
     <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_hilbert_key</span><span class="p">(</span><span class="n">leaf</span><span class="p">,</span> <span class="n">bounds</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Map the center of a bounding box to a 16-bit Hilbert grid."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">axis</span><span class="p">(</span><span class="n">i</span><span class="p">):</span>
+        <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">bounds</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">bounds</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">2</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">hi</span> <span class="o">==</span> <span class="n">lo</span><span class="p">:</span>
+            <span class="k">return</span> <span class="mi">0</span>
+        <span class="n">center</span> <span class="o">=</span> <span class="n">leaf</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">leaf</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">2</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span>
+        <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="mi">65535</span> <span class="o">*</span> <span class="p">((</span><span class="n">center</span> <span class="o">-</span> <span class="n">lo</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">hi</span> <span class="o">-</span> <span class="n">lo</span><span class="p">)))</span>
+
+    <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">axis</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="n">axis</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">distance</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">for</span> <span class="n">bit</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">15</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">):</span>
+        <span class="n">rx</span><span class="p">,</span> <span class="n">ry</span> <span class="o">=</span> <span class="p">(</span><span class="n">x</span> <span class="o">&gt;&gt;</span> <span class="n">bit</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="n">y</span> <span class="o">&gt;&gt;</span> <span class="n">bit</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mi">1</span>
+        <span class="n">distance</span> <span class="o">=</span> <span class="p">(</span><span class="n">distance</span> <span class="o">&lt;&lt;</span> <span class="mi">2</span><span class="p">)</span> <span class="o">|</span> <span class="p">((</span><span class="mi">3</span> <span class="o">*</span> <span class="n">rx</span><span class="p">)</span> <span class="o">^</span> <span class="n">ry</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ry</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">rx</span><span class="p">:</span>
+                <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="o">~</span><span class="n">x</span><span class="p">,</span> <span class="o">~</span><span class="n">y</span>
+            <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">y</span><span class="p">,</span> <span class="n">x</span>
+    <span class="k">return</span> <span class="n">distance</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_sort_leaves</span><span class="p">(</span><span class="n">leaves</span><span class="p">,</span> <span class="n">bounds</span><span class="p">,</span> <span class="n">size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Rebase offsets for the index and retain source spans for the body."""</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">leaves</span><span class="p">)),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">i</span><span class="p">:</span> <span class="n">_hilbert_key</span><span class="p">(</span><span class="n">leaves</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">bounds</span><span class="p">))</span>
+    <span class="n">spans</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="n">sorted_leaves</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">order</span><span class="p">:</span>
+        <span class="n">start</span> <span class="o">=</span> <span class="n">leaves</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">4</span><span class="p">]</span>
+        <span class="n">end</span> <span class="o">=</span> <span class="n">leaves</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="mi">4</span><span class="p">]</span> <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">leaves</span><span class="p">)</span> <span class="k">else</span> <span class="n">size</span>
+        <span class="n">spans</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span><span class="p">))</span>
+        <span class="n">sorted_leaves</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="o">*</span><span class="n">leaves</span><span class="p">[</span><span class="n">i</span><span class="p">][:</span><span class="mi">4</span><span class="p">],</span> <span class="n">offset</span><span class="p">))</span>
+        <span class="n">offset</span> <span class="o">+=</span> <span class="n">end</span> <span class="o">-</span> <span class="n">start</span>
+    <span class="k">return</span> <span class="n">sorted_leaves</span><span class="p">,</span> <span class="n">spans</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_index</span><span class="p">(</span><span class="n">leaves</span><span class="p">,</span> <span class="n">size</span><span class="p">):</span>
@@ -455,24 +555,42 @@
     <span class="k">if</span> <span class="n">epsg</span><span class="p">:</span>
         <span class="n">Header</span><span class="o">.</span><span class="n">AddCrs</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">crs</span><span class="p">)</span>
     <span class="n">b</span><span class="o">.</span><span class="n">FinishSizePrefixed</span><span class="p">(</span><span class="n">Header</span><span class="o">.</span><span class="n">End</span><span class="p">(</span><span class="n">b</span><span class="p">))</span>
-    <span class="k">return</span> <span class="n">b</span><span class="o">.</span><span class="n">Output</span><span class="p">()</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">b</span><span class="o">.</span><span class="n">Output</span><span class="p">()</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span> <span class="o">-</span> <span class="mi">4</span> <span class="o">&gt;</span> <span class="n">MAX_HEADER_BYTES</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">InvalidHeaderError</span><span class="p">(</span><span class="s2">"Invalid header size"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">data</span>
 
 
 <div class="viewcode-block" id="dump">
 <a class="viewcode-back" href="../../writers.html#flatgeobuf.dump">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">dump</span><span class="p">(</span><span class="n">collection</span><span class="p">,</span> <span class="n">file</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">index_node_size</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"features"</span><span class="p">,</span> <span class="n">epsg</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">dump</span><span class="p">(</span>
+    <span class="n">collection</span><span class="p">,</span>
+    <span class="n">file</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">index_node_size</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+    <span class="n">name</span><span class="o">=</span><span class="s2">"features"</span><span class="p">,</span>
+    <span class="n">epsg</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">schema</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">hilbert_sort</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+<span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Write a FeatureCollection or iterable of features to a path or binary stream."""</span>
     <span class="k">if</span> <span class="n">index_node_size</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="ow">not</span> <span class="mi">2</span> <span class="o">&lt;=</span> <span class="n">index_node_size</span> <span class="o">&lt;=</span> <span class="mi">65535</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Invalid index node size"</span><span class="p">)</span>
-    <span class="n">features</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span>
-        <span class="n">collection</span><span class="p">[</span><span class="s2">"features"</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">collection</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">collection</span>
-    <span class="p">)</span>
-    <span class="n">schema</span> <span class="o">=</span> <span class="n">_schema</span><span class="p">(</span><span class="n">features</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">hilbert_sort</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">index_node_size</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Hilbert sorting requires a spatial index"</span><span class="p">)</span>
+    <span class="n">features</span> <span class="o">=</span> <span class="n">collection</span><span class="p">[</span><span class="s2">"features"</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">collection</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="n">collection</span>
+    <span class="n">bounds</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">count</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="n">kinds</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
     <span class="n">leaves</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">dimensions</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-    <span class="k">with</span> <span class="n">SpooledTemporaryFile</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="mi">4194304</span><span class="p">)</span> <span class="k">as</span> <span class="n">body</span><span class="p">:</span>
-        <span class="k">for</span> <span class="n">feature</span> <span class="ow">in</span> <span class="n">features</span><span class="p">:</span>
+    <span class="k">with</span> <span class="p">(</span>
+        <span class="n">_prepare</span><span class="p">(</span><span class="n">features</span><span class="p">,</span> <span class="n">schema</span><span class="p">)</span> <span class="k">as</span> <span class="p">(</span><span class="n">columns</span><span class="p">,</span> <span class="n">records</span><span class="p">),</span>
+        <span class="n">SpooledTemporaryFile</span><span class="p">(</span><span class="n">max_size</span><span class="o">=</span><span class="n">_SPOOL_LIMIT</span><span class="p">)</span> <span class="k">as</span> <span class="n">body</span><span class="p">,</span>
+    <span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">columns</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">65536</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Too many columns"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">count</span><span class="p">,</span> <span class="n">feature</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">records</span><span class="p">,</span> <span class="mi">1</span><span class="p">):</span>
             <span class="n">b</span> <span class="o">=</span> <span class="n">flatbuffers</span><span class="o">.</span><span class="n">Builder</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span>
             <span class="n">geometry</span> <span class="o">=</span> <span class="n">feature</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"geometry"</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">geometry</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -482,12 +600,15 @@
                 <span class="k">if</span> <span class="n">geom</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">geom</span><span class="o">.</span><span class="n">bounds</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
                     <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Invalid geometry bounds"</span><span class="p">)</span>
                 <span class="n">dimensions</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_dimensions</span><span class="p">(</span><span class="n">parsed</span><span class="p">))</span>
-                <span class="n">leaves</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="o">*</span><span class="n">geom</span><span class="o">.</span><span class="n">bounds</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">tell</span><span class="p">()))</span>
+                <span class="n">extent</span> <span class="o">=</span> <span class="n">geom</span><span class="o">.</span><span class="n">bounds</span>
+                <span class="n">bounds</span> <span class="o">=</span> <span class="n">_bounds</span><span class="p">((</span><span class="n">bounds</span><span class="p">,</span> <span class="n">extent</span><span class="p">))</span> <span class="k">if</span> <span class="n">bounds</span> <span class="k">else</span> <span class="n">extent</span>
+                <span class="k">if</span> <span class="n">index_node_size</span><span class="p">:</span>
+                    <span class="n">leaves</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="o">*</span><span class="n">extent</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">tell</span><span class="p">()))</span>
                 <span class="n">offset</span> <span class="o">=</span> <span class="n">build_geometry</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">parsed</span><span class="p">)</span>
             <span class="k">elif</span> <span class="n">index_node_size</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Cannot index null geometry"</span><span class="p">)</span>
             <span class="n">props</span> <span class="o">=</span> <span class="n">b</span><span class="o">.</span><span class="n">CreateByteVector</span><span class="p">(</span>
-                <span class="n">_properties</span><span class="p">(</span><span class="n">schema</span><span class="p">,</span> <span class="n">feature</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"properties"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span>
+                <span class="n">_properties</span><span class="p">(</span><span class="n">columns</span><span class="p">,</span> <span class="n">feature</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"properties"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span>
             <span class="p">)</span>
             <span class="n">Feature</span><span class="o">.</span><span class="n">Start</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">geometry</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -498,29 +619,44 @@
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">dimensions</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Inconsistent geometry dimensions"</span><span class="p">)</span>
         <span class="n">header</span> <span class="o">=</span> <span class="n">_header</span><span class="p">(</span>
-            <span class="n">schema</span><span class="p">,</span>
-            <span class="nb">len</span><span class="p">(</span><span class="n">features</span><span class="p">),</span>
+            <span class="n">columns</span><span class="p">,</span>
+            <span class="n">count</span><span class="p">,</span>
             <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">kinds</span><span class="p">))</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">kinds</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span>
             <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">dimensions</span><span class="p">),</span> <span class="p">(</span><span class="kc">False</span><span class="p">,)</span> <span class="o">*</span> <span class="mi">4</span><span class="p">),</span>
-            <span class="n">_bounds</span><span class="p">(</span><span class="n">leaves</span><span class="p">)</span> <span class="k">if</span> <span class="n">leaves</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">bounds</span><span class="p">,</span>
             <span class="n">index_node_size</span><span class="p">,</span>
             <span class="n">name</span><span class="p">,</span>
             <span class="n">epsg</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="k">if</span> <span class="n">hilbert_sort</span><span class="p">:</span>
+            <span class="n">leaves</span><span class="p">,</span> <span class="n">spans</span> <span class="o">=</span> <span class="n">_sort_leaves</span><span class="p">(</span><span class="n">leaves</span><span class="p">,</span> <span class="n">bounds</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">tell</span><span class="p">())</span>
         <span class="n">body</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">nullcontext</span>
 
         <span class="k">with</span> <span class="p">(</span>
             <span class="nb">open</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="s2">"wb"</span><span class="p">)</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">PathLike</span><span class="p">))</span>
             <span class="k">else</span> <span class="n">nullcontext</span><span class="p">(</span><span class="n">file</span><span class="p">)</span> <span class="k">as</span> <span class="n">out</span>
         <span class="p">):</span>
+            <span class="n">overwrite</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="n">out</span> <span class="ow">is</span> <span class="n">file</span>
+                <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="s2">"truncate"</span><span class="p">)</span>
+                <span class="ow">and</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="s2">"seekable"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="kc">False</span><span class="p">)()</span>
+                <span class="ow">and</span> <span class="n">out</span><span class="o">.</span><span class="n">tell</span><span class="p">()</span> <span class="o">==</span> <span class="mi">0</span>
+            <span class="p">)</span>
             <span class="n">out</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">magicbytes</span><span class="p">)</span>
             <span class="n">out</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">header</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">leaves</span> <span class="ow">and</span> <span class="n">index_node_size</span><span class="p">:</span>
                 <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">_index</span><span class="p">(</span><span class="n">leaves</span><span class="p">,</span> <span class="n">index_node_size</span><span class="p">):</span>
                     <span class="n">out</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">node</span><span class="p">)</span>
-            <span class="n">copyfileobj</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="n">out</span><span class="p">)</span></div>
+            <span class="k">if</span> <span class="n">hilbert_sort</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">start</span><span class="p">,</span> <span class="n">length</span> <span class="ow">in</span> <span class="n">spans</span><span class="p">:</span>
+                    <span class="n">body</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="n">start</span><span class="p">)</span>
+                    <span class="n">out</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">length</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">copyfileobj</span><span class="p">(</span><span class="n">body</span><span class="p">,</span> <span class="n">out</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">overwrite</span><span class="p">:</span>
+                <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="n">UnsupportedOperation</span><span class="p">):</span>
+                    <span class="n">out</span><span class="o">.</span><span class="n">truncate</span><span class="p">()</span></div>
 
 
 
