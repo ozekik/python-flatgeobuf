@@ -5,6 +5,7 @@ from math import isfinite
 from numbers import Integral
 
 import numpy as np
+import shapely.geometry as sg
 from geojson import (
     GeometryCollection,
     LineString,
@@ -91,7 +92,7 @@ def parse_gc(geometry: GeometryCollection) -> ParsedGeometry:
     }
 
 
-def to_geojson_coordinates(geometry: Geometry, type: int):
+def to_geojson_coordinates(geometry: Geometry, type: int, *, arrays=False):
     xy = geometry.XyAsNumpy()
     if isinstance(xy, int) or not xy.size or xy.size % 2:
         raise InvalidGeometryError("Invalid XY coordinate lengths")
@@ -104,25 +105,25 @@ def to_geojson_coordinates(geometry: Geometry, type: int):
     if type == GeometryType.Point:
         if len(points) != 1:
             raise InvalidGeometryError("Invalid point coordinates")
-        return points[0].tolist()
+        return points[0] if arrays else points[0].tolist()
     if type in (GeometryType.MultiPoint, GeometryType.LineString):
-        return points.tolist()
+        return points if arrays else points.tolist()
     ends = geometry.EndsAsNumpy()
     if isinstance(ends, int) or not ends.size:
-        return [points.tolist()]
+        return [(points if arrays else points.tolist())]
     start = 0
     parts = []
     for end in ends.tolist():
         if end <= start or end > len(points):
             raise InvalidGeometryError("Invalid geometry ends")
-        parts.append(points[start:end].tolist())
+        parts.append(points[start:end] if arrays else points[start:end].tolist())
         start = end
     if start != len(points):
         raise InvalidGeometryError("Invalid geometry ends")
     return parts
 
 
-def from_geometry(geometry: Geometry, header_type: int):
+def from_geometry(geometry: Geometry, header_type: int, *, as_shapely=False):
     type = header_type
 
     if type == GeometryType.Unknown:
@@ -134,21 +135,39 @@ def from_geometry(geometry: Geometry, header_type: int):
         for i in range(geometry.PartsLength()):
             part = geometry.Parts(i)
             part_type = part.Type()
-            geometries.append(from_geometry(part, part_type))
+            geometries.append(from_geometry(part, part_type, as_shapely=as_shapely))
 
-        return GeometryCollection(geometries)
+        return (
+            sg.GeometryCollection(geometries)
+            if as_shapely
+            else GeometryCollection(geometries)
+        )
 
     elif type == GeometryType.MultiPolygon:
         geometries = []
 
         for i in range(geometry.PartsLength()):
-            geometries.append(from_geometry(geometry.Parts(i), GeometryType.Polygon))
+            geometries.append(
+                from_geometry(
+                    geometry.Parts(i), GeometryType.Polygon, as_shapely=as_shapely
+                )
+            )
 
+        if as_shapely:
+            return sg.MultiPolygon(geometries)
         coordinates = [g.coordinates for g in geometries]
     else:
         if type not in _CLASSES:
             raise InvalidGeometryError(f"Unsupported geometry type {type}")
-        coordinates = to_geojson_coordinates(geometry, type)
+        coordinates = to_geojson_coordinates(geometry, type, arrays=as_shapely)
+        if as_shapely:
+            for key in _EXTRA:
+                length = getattr(geometry, key.capitalize() + "Length")()
+                if length and length * 2 != geometry.XyLength():
+                    raise InvalidGeometryError(f"Invalid {key} coordinate count")
+            if type == GeometryType.Polygon:
+                return sg.Polygon(coordinates[0], coordinates[1:])
+            return getattr(sg, _CLASSES[type].__name__)(coordinates)
 
     # The geojson constructor rounds coordinates to six decimal places.
     result = _CLASSES[type]()

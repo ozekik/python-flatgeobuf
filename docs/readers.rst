@@ -55,15 +55,17 @@ for the corresponding tabular output. Both reserve the column name ``geometry``.
 
 .. automethod:: Reader.geometries
 
-   Coordinates retain full precision. Spatial queries exclude null geometries.
+   Coordinates retain full precision unless you set ``precision``. Spatial queries exclude null geometries.
 
 .. automethod:: Reader.to_geopandas
 
    Build a GeoDataFrame using the header CRS when available.
+   Empty results retain the projected header columns and their types.
 
 .. automethod:: Reader.iter_batches
 
    Yield PyArrow RecordBatches with WKB geometry and UTF-8 JSON properties.
+   Binary columns use Arrow strings when ``binary="base64"``.
    This requires a shared header schema. Set ``batch_size`` to control rows per batch.
 
 Shapely and tabular outputs use XY or XYZ. See :doc:`writers` for how the

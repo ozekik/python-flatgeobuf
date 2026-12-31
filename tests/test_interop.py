@@ -48,3 +48,44 @@ def test_fsspec():
         out.write(path.read_bytes())
     with fsspec.open("memory://test.fgb", "rb") as stream:
         assert len(list(Reader(stream))) == 179
+
+
+def test_empty_projection_and_binary(tmp_path):
+    pytest.importorskip("geopandas")
+    pa = pytest.importorskip("pyarrow")
+    out = tmp_path / "binary.fgb"
+    dump(
+        [{"properties": {"blob": b"abc"}}],
+        out,
+        epsg=4326,
+        schema={"id": "ULong", "blob": "Binary"},
+    )
+    for options in ({"limit": 0}, {"where": lambda p: False}):
+        frame = Reader(out, columns=["id"], **options).to_geopandas()
+        assert frame.empty and list(frame.columns) == ["id", "geometry"]
+        assert str(frame.id.dtype) == "UInt64" and frame.crs.to_epsg() == 4326
+    batch = next(Reader(out, binary="base64").iter_batches())
+    assert batch["blob"].type == pa.string()
+    assert batch["blob"].to_pylist() == ["YWJj"]
+
+
+def test_gdal_roundtrip(tmp_path):
+    pyogrio = pytest.importorskip("pyogrio")
+    source, target = tmp_path / "source.fgb", tmp_path / "target.fgb"
+    dump(
+        (
+            {
+                "properties": {"id": i},
+                "geometry": {"type": "Point", "coordinates": [i, 0]},
+            }
+            for i in (2, 0, 1)
+        ),
+        source,
+        epsg=4326,
+        index_node_size=16,
+        hilbert_sort=True,
+    )
+    frame = pyogrio.read_dataframe(source, bbox=(-0.5, -1, 1.5, 1))
+    assert sorted(frame.id) == [0, 1] and frame.crs.to_epsg() == 4326
+    pyogrio.write_dataframe(frame, target, driver="FlatGeobuf")
+    assert [g.x for g in Reader(target, bbox=(0.5, -1, 2, 1)).geometries()] == [1]

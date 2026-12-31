@@ -13,6 +13,7 @@ def converter(
     columns=None,
     predicate="intersects",
     as_shapely=False,
+    as_row=False,
     where=None,
     precision=None,
     binary="bytes",
@@ -35,6 +36,7 @@ def converter(
         selected=None if columns is None else frozenset(columns),
         predicate=predicate,
         as_shapely=as_shapely,
+        as_row=as_row,
     )
 
 

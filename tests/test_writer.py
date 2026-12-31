@@ -86,7 +86,10 @@ def test_advanced_query():
     result = fgb.load(BytesIO(data), **options)
     assert [f.geometry.coordinates[0] for f in result.features] == [0.12, 4.12]
     assert result.features[0].properties == {"blob": "YWJj"}
-    assert len(list(fgb.Reader(BytesIO(data), **options).geometries())) == 2
+    assert [g.x for g in fgb.Reader(BytesIO(data), **options).geometries()] == [
+        0.12,
+        4.12,
+    ]
 
 
 def test_bbox_predicate():

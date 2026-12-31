@@ -23,21 +23,29 @@ def from_feature(
     selected=None,
     predicate="intersects",
     as_shapely=False,
+    as_row=False,
 ):
     raw = feature.Geometry()
-    geometry = from_geometry(raw, header.geometry_type) if raw else None
-    geom = None
-    if spatial or as_shapely:
-        if geometry is not None:
+    geometry = geom = None
+    if raw is not None:
+        if (as_shapely or as_row) and precision is None:
+            geom = from_geometry(raw, header.geometry_type, as_shapely=True)
+        else:
+            geometry = from_geometry(raw, header.geometry_type)
+            if spatial:
+                geom = shape(geometry)
+    if spatial:
+        if geom is None:
+            return SKIP
+        target = geom.envelope if predicate == "bbox" else geom
+        if not any(f.prep_bbox.intersects(target) for f in spatial):
+            return SKIP
+    if precision is not None and geometry is not None:
+        _round_geometry(geometry, precision)
+        if as_shapely or as_row:
             geom = shape(geometry)
-        if spatial:
-            if geom is None:
-                return SKIP
-            target = geom.envelope if predicate == "bbox" else geom
-            if not any(f.prep_bbox.intersects(target) for f in spatial):
-                return SKIP
-        if as_shapely and where is None:
-            return geom
+    if as_shapely and where is None:
+        return geom
     props = parse_properties(
         feature, header.columns, selected if where is None else None
     )
@@ -53,8 +61,8 @@ def from_feature(
             k: b64encode(v).decode("ascii") if isinstance(v, bytes) else v
             for k, v in props.items()
         }
-    if precision is not None and geometry is not None:
-        _round_geometry(geometry, precision)
+    if as_row:
+        return props, geom
     return GeoJsonFeature(geometry=geometry, properties=props)
 
 
