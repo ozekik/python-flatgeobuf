@@ -9,7 +9,7 @@ from flatgeobuf.errors import InvalidFeatureError, InvalidHeaderError, InvalidIn
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.header_meta import HeaderMeta, from_byte_buffer
 from flatgeobuf.http_range_client import BufferedHttpRangeClient, HttpRangeClient
-from flatgeobuf.packedrtree import PackedRTree, Rect, calc_tree_size
+from flatgeobuf.packedrtree import MultiBounds, PackedRTree, Rect, calc_tree_size
 
 
 def size_prefix(data: bytes, error=InvalidFeatureError) -> int:
@@ -88,7 +88,9 @@ class AsyncRangeReader:
             offset += 4 + size
             index += 1
 
-    async def select_bbox(self, rect: Rect) -> AsyncGenerator[Feature, None]:
+    async def select_bbox(
+        self, rect: Rect | MultiBounds
+    ) -> AsyncGenerator[Feature, None]:
         if not self.header.index_node_size:
             # Exact filtering is done after geometry conversion.
             async for feature in self._scan():

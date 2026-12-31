@@ -17,7 +17,7 @@ from flatgeobuf.header_meta import HeaderMeta
 from flatgeobuf.http_range_client import HttpRangeClient
 from flatgeobuf.http_reader import ForwardClient as SyncForwardClient
 from flatgeobuf.http_reader import HTTPReader, RangeReader
-from flatgeobuf.packedrtree import Rect
+from flatgeobuf.packedrtree import MultiBounds, Rect
 
 logger = getLogger(__name__)
 
@@ -28,7 +28,7 @@ HeaderMetaFn = Callable[[HeaderMeta], None]
 
 def deserialize(
     data: BufferedIOBase,
-    rect: Rect | None,
+    rect: Rect | MultiBounds | None,
     from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,
@@ -73,7 +73,7 @@ async def deserialize_stream(
 
 async def deserialize_http_async(
     url: str | HttpRangeClient,
-    rect: Rect | None,
+    rect: Rect | MultiBounds | None,
     from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,
@@ -97,7 +97,7 @@ async def deserialize_http_async(
 
 def deserialize_http(
     url: str | HttpRangeClient,
-    rect: Rect | None,
+    rect: Rect | MultiBounds | None,
     from_feature: FromFeatureFn[T],
     header_meta_fn: HeaderMetaFn | None = None,
     config=None,

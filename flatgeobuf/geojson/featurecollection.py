@@ -5,6 +5,7 @@ from functools import partial
 from flatgeobuf.bbox_filter import BBoxFilter
 from flatgeobuf.generic import featurecollection as generic
 from flatgeobuf.geojson.feature import SKIP, from_feature
+from flatgeobuf.packedrtree import MultiBounds
 
 
 def converter(
@@ -12,7 +13,6 @@ def converter(
     columns=None,
     predicate="intersects",
     as_shapely=False,
-    bboxes=None,
     where=None,
     precision=None,
     binary="bytes",
@@ -21,9 +21,14 @@ def converter(
         raise ValueError("Unknown spatial predicate")
     if isinstance(columns, str):
         raise TypeError("columns must be a collection of names")
+    boxes = (
+        rect.boxes
+        if isinstance(rect, MultiBounds)
+        else (() if rect is None else (rect,))
+    )
     return partial(
         from_feature,
-        spatial=[BBoxFilter(r) for r in bboxes or ([rect] if rect is not None else [])],
+        spatial=[BBoxFilter(r) for r in boxes],
         where=where,
         precision=precision,
         binary=binary,

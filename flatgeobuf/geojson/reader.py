@@ -20,7 +20,7 @@ from flatgeobuf.geojson.featurecollection import (
 from flatgeobuf.header_meta import HeaderMeta
 from flatgeobuf.http_range_client import HTTPOptions, HttpRangeClient
 from flatgeobuf.http_reader import HTTPReader as RangeReader
-from flatgeobuf.packedrtree import Rect
+from flatgeobuf.packedrtree import MultiBounds, Rect
 
 Source = BufferedIOBase | str | PathLike
 
@@ -80,26 +80,22 @@ class _Query:
         if bboxes is not None:
             if bbox is not None or not bboxes:
                 raise ValueError("Specify either bbox or nonempty bboxes")
-            bboxes = tuple(bboxes)
-            for rect in bboxes:
+            bbox = MultiBounds(tuple(bboxes))
+            for rect in bbox.boxes:
                 BBoxFilter(rect)
-            bbox = tuple(
-                fn(r[i] for r in bboxes) for i, fn in enumerate((min, min, max, max))
-            )
         if binary not in ("bytes", "base64"):
             raise ValueError("Unknown binary encoding")
         self.limit = limit
         self.rect = bbox
         self.header_meta_fn = header_meta_fn
-        self.filters = dict(
-            columns=columns,
-            predicate=predicate,
-            config=config,
-            bboxes=bboxes,
-            where=where,
-            precision=precision,
-            binary=binary,
-        )
+        self.filters = {
+            "columns": columns,
+            "predicate": predicate,
+            "config": config,
+            "where": where,
+            "precision": precision,
+            "binary": binary,
+        }
 
     def __iter__(self):
         return self._iterate(False)

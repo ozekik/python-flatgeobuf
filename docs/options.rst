@@ -25,8 +25,8 @@ Filtering and output
 ``bbox`` and ``bboxes``
    Supply finite, ordered bounds as ``(min_x, min_y, max_x, max_y)`` in
    the dataset CRS. For multiple boxes, pass ``bboxes=[...]`` alone.
-   One query covers the combined envelope. The reader tests each candidate
-   against the individual boxes and emits it at most once.
+   A single index traversal tests nodes against the individual boxes.
+   Overlapping boxes return each match once, in file order.
 
 ``predicate``
    The default ``"intersects"`` tests the geometry. Use ``"bbox"`` to test

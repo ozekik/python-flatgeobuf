@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from dataclasses import dataclass
 from logging import getLogger
 from struct import Struct
 from typing import (
@@ -21,6 +22,11 @@ DEFAULT_NODE_SIZE = 16
 
 Rect = tuple[float, float, float, float] | Annotated[list[float], 4]
 SearchResult = tuple[int, int, int | None]
+
+
+@dataclass(frozen=True)
+class MultiBounds:
+    boxes: tuple[Rect, ...]
 
 
 def calc_tree_size(num_items: int, node_size: int) -> int:
@@ -81,14 +87,16 @@ class NodeRange:
 
 class PackedRTree:
     def __init__(
-        self, num_items: int, node_size: int, rect: Rect, config: Config | None = None
+        self,
+        num_items: int,
+        node_size: int,
+        rect: Rect | MultiBounds,
+        config: Config | None = None,
     ):
         self.config = config or Config.global_instance
         self.num_items = num_items
         self.node_size = node_size
-        self.rect = rect
-
-        self.min_x, self.min_y, self.max_x, self.max_y = rect
+        self.boxes = rect.boxes if isinstance(rect, MultiBounds) else (rect,)
         self.level_bounds = generate_level_bounds(num_items, node_size)
         self.first_leaf_node_idx = self.level_bounds[0][0]
         self.root_node_range = NodeRange((0, 0), len(self.level_bounds) - 1)
@@ -129,12 +137,10 @@ class PackedRTree:
         xmin, ymin, xmax, ymax, offset = _NODE.unpack_from(
             self.data_view, data_view_byte_start
         )
-        if (
-            self.max_x < xmin
-            or self.max_y < ymin
-            or self.min_x > xmax
-            or self.min_y > ymax
-        ):
+        for left, bottom, right, top in self.boxes:
+            if right >= xmin and top >= ymin and left <= xmax and bottom <= ymax:
+                break
+        else:
             return None
 
         if self.is_leaf_node:
