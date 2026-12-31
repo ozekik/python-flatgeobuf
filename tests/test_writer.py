@@ -103,7 +103,7 @@ def test_extra_dimensions():
         "coordinates": [[[[0, 0], [1, 0], [1, 1], [0, 0]]]],
         "fgb:m": [1, 2, 3, 1],
         "fgb:t": [2, 3, 4, 2],
-        "fgb:tm": [2**62, 5, 6, 2**62],
+        "fgb:tm": [2**64 - 1, 5, 6, 2**64 - 1],
     }
     data = fgb.dumps([{"geometry": geometry}])
     header = fgb.inspect(BytesIO(data))
@@ -117,3 +117,15 @@ def test_nested_collection():
     geometry = {"type": "GeometryCollection", "geometries": [nested, point]}
     data = fgb.dumps([{"geometry": geometry}])
     assert fgb.load(BytesIO(data)).features[0].geometry == geometry
+
+
+def test_invalid_coordinates():
+    point = {"type": "Point", "coordinates": [1, 2]}
+    for geometry in (
+        {"type": "LineString", "coordinates": [[0, 0], [float("nan"), 1], [2, 2]]},
+        {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1]]]},
+        dict(point, coordinates=[1, 2, float("inf")]),
+        *({**point, "fgb:tm": [v]} for v in (-1, 1.9, 2**64)),
+    ):
+        with pytest.raises(ValueError):
+            fgb.dumps([{"geometry": geometry}])

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from itertools import accumulate
+from math import isfinite
+from numbers import Integral
 
 import numpy as np
 from geojson import (
@@ -32,6 +34,13 @@ def parse_geometry(geometry) -> ParsedGeometry:
         values = geometry.get("fgb:" + key)
         if values is None:
             continue
+        if key == "tm":
+            if any(
+                not isinstance(v, Integral) or not 0 <= int(v) < 2**64 for v in values
+            ):
+                raise InvalidGeometryError("TM requires unsigned 64-bit integers")
+        elif not all(map(isfinite, values)):
+            raise InvalidGeometryError(f"Non-finite {key} coordinate")
         start = 0
         for part in parts:
             end = start + len(part["xy"]) // 2
@@ -57,10 +66,18 @@ def _parse_geometry(geometry) -> ParsedGeometry:
     if kind not in ("Point", "MultiPoint", "LineString", "MultiLineString", "Polygon"):
         raise InvalidGeometryError(f"Unsupported geometry type {kind}")
     cs = geometry["coordinates"]
+    if kind == "Polygon" and any(
+        len(ring) < 4 or tuple(ring[0]) != tuple(ring[-1]) for ring in cs
+    ):
+        raise InvalidGeometryError(
+            "Expected closed polygon rings with at least four positions"
+        )
     xy, z = [], []
     flat(cs, xy, z)
     if not xy or (z and len(z) * 2 != len(xy)):
         raise InvalidGeometryError("Empty or inconsistent geometry")
+    if not all(map(isfinite, xy)) or not all(map(isfinite, z)):
+        raise InvalidGeometryError("Non-finite coordinate")
     ends = None
     if kind in ("Polygon", "MultiLineString") and len(cs) > 1:
         ends = list(accumulate(map(len, cs)))
