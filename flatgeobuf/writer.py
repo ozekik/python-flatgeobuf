@@ -2,8 +2,8 @@
 
 import json
 import pickle
-from contextlib import contextmanager, nullcontext
-from io import BytesIO
+from contextlib import contextmanager, nullcontext, suppress
+from io import BytesIO, UnsupportedOperation
 from os import PathLike
 from shutil import copyfileobj
 from struct import pack
@@ -13,14 +13,14 @@ import flatbuffers
 import numpy as np
 from shapely.geometry import shape
 
-from flatgeobuf.constants import magicbytes
+from flatgeobuf.constants import MAX_HEADER_BYTES, magicbytes
+from flatgeobuf.errors import InvalidHeaderError
 from flatgeobuf.FlatGeobuf import Column, Crs, Feature, Header
 from flatgeobuf.FlatGeobuf.ColumnType import ColumnType as CT
 from flatgeobuf.generic.feature import _NUMERIC
 from flatgeobuf.generic.geometry import build_geometry
 from flatgeobuf.geojson.geometry import parse_geometry
 from flatgeobuf.packedrtree import _NODE, generate_level_bounds
-
 
 _SPOOL_LIMIT = 4 * 1024 * 1024
 
@@ -33,7 +33,7 @@ def _prepare(features, schema):
             if not isinstance(name, str) or not name:
                 raise ValueError("Expected nonempty column name")
             kind = vars(CT).get(label)
-            if not isinstance(kind, int):
+            if kind not in range(CT.Binary + 1):
                 raise ValueError(f"Unknown column type {label!r}")
             kinds[name] = kind
         yield kinds, features
@@ -103,9 +103,10 @@ def _schema(features):
 
 
 def _properties(schema, properties):
-    if unknown := properties.keys() - schema.keys():
-        if any(properties[k] is not None for k in unknown):
-            raise ValueError(f"Undeclared columns: {unknown}")
+    if unknown := {
+        k for k, v in properties.items() if k not in schema and v is not None
+    }:
+        raise ValueError(f"Undeclared columns: {unknown}")
     data = bytearray()
     for index, (name, kind) in enumerate(schema.items()):
         value = properties.get(name)
@@ -194,7 +195,10 @@ def _header(schema, count, kind, dimensions, bounds, node_size, name, epsg):
     if epsg:
         Header.AddCrs(b, crs)
     b.FinishSizePrefixed(Header.End(b))
-    return b.Output()
+    data = b.Output()
+    if len(data) - 4 > MAX_HEADER_BYTES:
+        raise InvalidHeaderError("Invalid header size")
+    return data
 
 
 def dump(
@@ -260,12 +264,21 @@ def dump(
             if isinstance(file, (str, PathLike))
             else nullcontext(file) as out
         ):
+            overwrite = (
+                out is file
+                and hasattr(out, "truncate")
+                and getattr(out, "seekable", lambda: False)()
+                and out.tell() == 0
+            )
             out.write(magicbytes)
             out.write(header)
             if leaves and index_node_size:
                 for node in _index(leaves, index_node_size):
                     out.write(node)
             copyfileobj(body, out)
+            if overwrite:
+                with suppress(UnsupportedOperation):
+                    out.truncate()
 
 
 def dumps(collection, **kwargs) -> bytes:

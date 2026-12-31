@@ -55,3 +55,11 @@ Polygon rings must be closed and contain at least four positions.
 TM values must be unsigned 64-bit integers. The GeoJSON reader
 and writer preserve M, T and TM as ``fgb:m``, ``fgb:t`` and ``fgb:tm`` arrays
 in vertex order. GeometryCollection children carry their own arrays.
+
+Output limits
+-------------
+
+The header may contain up to 10 MiB, excluding its size prefix.
+Writing at position zero replaces the contents of a seekable stream
+when it supports truncation. At other positions the writer leaves
+any trailing data intact.

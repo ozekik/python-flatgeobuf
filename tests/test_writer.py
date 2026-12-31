@@ -143,3 +143,12 @@ def test_streaming_schema():
         assert [f.properties["id"] for f in fgb.Reader(stream)] == [0, 1, 2]
         if schema:
             assert [c.name for c in fgb.inspect(stream).columns] == list(schema)
+
+
+def test_overwrite_stream(monkeypatch):
+    stream = BytesIO(fgb.dumps([{"geometry": None}]))
+    monkeypatch.setattr(fgb.writer, "MAX_HEADER_BYTES", len(fgb.dumps([])) - 12)
+    with pytest.raises(ValueError, match="header size"):
+        fgb.dump([], stream, name="too long" * 10)
+    fgb.dump([], stream)
+    assert stream.getvalue() == fgb.dumps([])

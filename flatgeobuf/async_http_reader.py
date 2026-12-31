@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from typing import Self
 
 from flatgeobuf.config import Config
-from flatgeobuf.constants import magicbytes
+from flatgeobuf.constants import MAX_HEADER_BYTES, magicbytes
 from flatgeobuf.errors import InvalidFeatureError, InvalidHeaderError, InvalidIndexError
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.header_meta import HeaderMeta, from_byte_buffer
@@ -44,7 +44,7 @@ class AsyncRangeReader:
         if prefix[:7] != magicbytes[:7]:
             raise InvalidHeaderError("Not a FlatGeobuf file")
         size = size_prefix(prefix[8:], InvalidHeaderError)
-        if size > 10 * 1024 * 1024:
+        if size > MAX_HEADER_BYTES:
             raise InvalidHeaderError("Invalid header size")
         data = await client.get_range_async(12, size, 0, "header")
         if len(data) != size:
