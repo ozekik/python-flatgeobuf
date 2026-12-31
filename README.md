@@ -193,6 +193,10 @@ print(data)
 # { "type": "FeatureCollection", "features": [...] }
 ```
 
+## Benchmarks
+
+From the project root, run `python -m benchmarks.read` or `python -m benchmarks.write` to measure elapsed time and peak Python memory usage.
+
 ## Roadmap
 
 - [x] Read FlatGeobuf
