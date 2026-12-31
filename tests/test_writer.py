@@ -152,3 +152,20 @@ def test_overwrite_stream(monkeypatch):
         fgb.dump([], stream, name="too long" * 10)
     fgb.dump([], stream)
     assert stream.getvalue() == fgb.dumps([])
+
+
+def test_hilbert_sort():
+    rows = [
+        {
+            "geometry": {"type": "Point", "coordinates": [x, y]},
+            "properties": {"id": "x" * i},
+        }
+        for i, (x, y) in enumerate([(1, 1), (0, 0), (1, 0), (0, 1)], 1)
+    ]
+    data = BytesIO(fgb.dumps(rows, index_node_size=2, hilbert_sort=True))
+    assert [len(f.properties["id"]) for f in fgb.Reader(data)] == [2, 4, 1, 3]
+    boxes = [(-1, -1, 0.1, 0.1), (0.9, 0.9, 2, 2)]
+    for source in (data, BytesIO(fgb.dumps(rows))):
+        assert sorted(
+            len(f.properties["id"]) for f in fgb.Reader(source, bboxes=boxes)
+        ) == [1, 2]

@@ -1,4 +1,4 @@
-"""Encode GeoJSON features in input order."""
+"""Encode GeoJSON features as FlatGeobuf."""
 
 import json
 import pickle
@@ -137,6 +137,43 @@ def _bounds(items):
     )
 
 
+def _hilbert_key(leaf, bounds):
+    """Map the center of a bounding box to a 16-bit Hilbert grid."""
+
+    def axis(i):
+        lo, hi = bounds[i], bounds[i + 2]
+        if hi == lo:
+            return 0
+        center = leaf[i] / 2 + leaf[i + 2] / 2
+        return int(65535 * ((center - lo) / (hi - lo)))
+
+    x, y = axis(0), axis(1)
+    distance = 0
+    for bit in range(15, -1, -1):
+        rx, ry = (x >> bit) & 1, (y >> bit) & 1
+        distance = (distance << 2) | ((3 * rx) ^ ry)
+        if not ry:
+            if rx:
+                x, y = ~x, ~y
+            x, y = y, x
+    return distance
+
+
+def _sort_leaves(leaves, bounds, size):
+    """Rebase offsets for the index and retain source spans for the body."""
+    order = sorted(range(len(leaves)), key=lambda i: _hilbert_key(leaves[i], bounds))
+    spans = []
+    offset = 0
+    sorted_leaves = []
+    for i in order:
+        start = leaves[i][4]
+        end = leaves[i + 1][4] if i + 1 < len(leaves) else size
+        spans.append((start, end - start))
+        sorted_leaves.append((*leaves[i][:4], offset))
+        offset += end - start
+    return sorted_leaves, spans
+
+
 def _index(leaves, size):
     levels = [leaves]
     for start, _ in generate_level_bounds(len(leaves), size)[:-1]:
@@ -202,11 +239,20 @@ def _header(schema, count, kind, dimensions, bounds, node_size, name, epsg):
 
 
 def dump(
-    collection, file, *, index_node_size=0, name="features", epsg=None, schema=None
+    collection,
+    file,
+    *,
+    index_node_size=0,
+    name="features",
+    epsg=None,
+    schema=None,
+    hilbert_sort=False,
 ):
     """Write a FeatureCollection or iterable of features to a path or binary stream."""
     if index_node_size != 0 and not 2 <= index_node_size <= 65535:
         raise ValueError("Invalid index node size")
+    if hilbert_sort and not index_node_size:
+        raise ValueError("Hilbert sorting requires a spatial index")
     features = collection["features"] if isinstance(collection, dict) else collection
     bounds = None
     count = 0
@@ -257,6 +303,8 @@ def dump(
             name,
             epsg,
         )
+        if hilbert_sort:
+            leaves, spans = _sort_leaves(leaves, bounds, body.tell())
         body.seek(0)
 
         with (
@@ -275,7 +323,12 @@ def dump(
             if leaves and index_node_size:
                 for node in _index(leaves, index_node_size):
                     out.write(node)
-            copyfileobj(body, out)
+            if hilbert_sort:
+                for start, length in spans:
+                    body.seek(start)
+                    out.write(body.read(length))
+            else:
+                copyfileobj(body, out)
             if overwrite:
                 with suppress(UnsupportedOperation):
                     out.truncate()
