@@ -3,6 +3,7 @@ from io import BytesIO
 import pytest
 
 import flatgeobuf as fgb
+from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 
 
 @pytest.mark.parametrize("size", [0, 2, 16, 256])
@@ -32,6 +33,22 @@ def test_properties_and_z():
     result = fgb.load(BytesIO(data), bbox=(1, 1, 2, 3)).features[0]
     assert result.geometry == geometry
     assert result.properties == props
+
+
+@pytest.mark.parametrize(
+    "values, kind",
+    [
+        ([7, 2**63, 2**64 - 1], ColumnType.ULong),
+        ([2**64 - 1, 0], ColumnType.ULong),
+        ([-(2**63), 2**63 - 1], ColumnType.Long),
+        ([2**63, "unknown"], ColumnType.Json),
+    ],
+)
+def test_integer_column_roundtrip(values, kind):
+    data = fgb.dumps([{"properties": {"cell_id": v}} for v in values])
+    assert fgb.inspect(BytesIO(data)).columns[0].type == kind
+    result = fgb.load(BytesIO(data))
+    assert [f.properties["cell_id"] for f in result.features] == values
 
 
 def test_empty_and_null():
