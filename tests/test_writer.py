@@ -129,3 +129,17 @@ def test_invalid_coordinates():
     ):
         with pytest.raises(ValueError):
             fgb.dumps([{"geometry": geometry}])
+
+
+def test_streaming_schema():
+    def rows():
+        props = {"label": None}
+        for i in range(3):
+            props["id"] = i
+            yield {"properties": props}
+
+    for schema in (None, {"id": "Long", "label": "String"}):
+        stream = BytesIO(fgb.dumps(rows(), schema=schema))
+        assert [f.properties["id"] for f in fgb.Reader(stream)] == [0, 1, 2]
+        if schema:
+            assert [c.name for c in fgb.inspect(stream).columns] == list(schema)

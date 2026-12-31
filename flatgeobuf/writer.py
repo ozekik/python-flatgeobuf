@@ -1,6 +1,8 @@
 """Encode GeoJSON features in input order."""
 
 import json
+import pickle
+from contextlib import contextmanager, nullcontext
 from io import BytesIO
 from os import PathLike
 from shutil import copyfileobj
@@ -18,6 +20,46 @@ from flatgeobuf.generic.feature import _NUMERIC
 from flatgeobuf.generic.geometry import build_geometry
 from flatgeobuf.geojson.geometry import parse_geometry
 from flatgeobuf.packedrtree import _NODE, generate_level_bounds
+
+
+_SPOOL_LIMIT = 4 * 1024 * 1024
+
+
+@contextmanager
+def _prepare(features, schema):
+    if schema is not None:
+        kinds = {}
+        for name, label in schema.items():
+            if not isinstance(name, str) or not name:
+                raise ValueError("Expected nonempty column name")
+            kind = vars(CT).get(label)
+            if not isinstance(kind, int):
+                raise ValueError(f"Unknown column type {label!r}")
+            kinds[name] = kind
+        yield kinds, features
+    elif isinstance(features, (list, tuple)):
+        yield _schema(features), features
+    else:
+        # Snapshot each yield before the producer can mutate it. Only replay
+        # records written here, never deserialize external files with pickle.
+        with SpooledTemporaryFile(max_size=_SPOOL_LIMIT) as spool:
+
+            def snapshot():
+                for feature in features:
+                    pickle.dump(
+                        (feature.get("geometry"), feature.get("properties")), spool
+                    )
+                    yield feature
+
+            def replay():
+                while spool.tell() < end:
+                    geometry, properties = pickle.load(spool)
+                    yield {"geometry": geometry, "properties": properties}
+
+            kinds = _schema(snapshot())
+            end = spool.tell()
+            spool.seek(0)
+            yield kinds, replay()
 
 
 def _schema(features):
@@ -61,6 +103,9 @@ def _schema(features):
 
 
 def _properties(schema, properties):
+    if unknown := properties.keys() - schema.keys():
+        if any(properties[k] is not None for k in unknown):
+            raise ValueError(f"Undeclared columns: {unknown}")
     data = bytearray()
     for index, (name, kind) in enumerate(schema.items()):
         value = properties.get(name)
@@ -68,10 +113,14 @@ def _properties(schema, properties):
             continue
         data.extend(pack("<H", index))
         if kind in _NUMERIC:
+            if kind == CT.Bool and not isinstance(value, bool):
+                raise TypeError(f"Expected boolean for {name}")
             data.extend(_NUMERIC[kind].pack(value))
         else:
             if kind == CT.Json:
                 value = json.dumps(value, allow_nan=False)
+            if not isinstance(value, bytes if kind == CT.Binary else str):
+                raise TypeError(f"Incompatible value for {name}")
             raw = value if kind == CT.Binary else value.encode()
             data.extend(pack("<I", len(raw)))
             data.extend(raw)
@@ -148,19 +197,25 @@ def _header(schema, count, kind, dimensions, bounds, node_size, name, epsg):
     return b.Output()
 
 
-def dump(collection, file, *, index_node_size=0, name="features", epsg=None):
+def dump(
+    collection, file, *, index_node_size=0, name="features", epsg=None, schema=None
+):
     """Write a FeatureCollection or iterable of features to a path or binary stream."""
     if index_node_size != 0 and not 2 <= index_node_size <= 65535:
         raise ValueError("Invalid index node size")
-    features = list(
-        collection["features"] if isinstance(collection, dict) else collection
-    )
-    schema = _schema(features)
+    features = collection["features"] if isinstance(collection, dict) else collection
+    bounds = None
+    count = 0
     kinds = set()
     leaves = []
     dimensions = set()
-    with SpooledTemporaryFile(max_size=4194304) as body:
-        for feature in features:
+    with (
+        _prepare(features, schema) as (columns, records),
+        SpooledTemporaryFile(max_size=_SPOOL_LIMIT) as body,
+    ):
+        if len(columns) > 65536:
+            raise ValueError("Too many columns")
+        for count, feature in enumerate(records, 1):
             b = flatbuffers.Builder(256)
             geometry = feature.get("geometry")
             if geometry is not None:
@@ -170,12 +225,15 @@ def dump(collection, file, *, index_node_size=0, name="features", epsg=None):
                 if geom.is_empty or not np.isfinite(geom.bounds).all():
                     raise ValueError("Invalid geometry bounds")
                 dimensions.update(_dimensions(parsed))
-                leaves.append((*geom.bounds, body.tell()))
+                extent = geom.bounds
+                bounds = _bounds((bounds, extent)) if bounds else extent
+                if index_node_size:
+                    leaves.append((*extent, body.tell()))
                 offset = build_geometry(b, parsed)
             elif index_node_size:
                 raise ValueError("Cannot index null geometry")
             props = b.CreateByteVector(
-                _properties(schema, feature.get("properties") or {})
+                _properties(columns, feature.get("properties") or {})
             )
             Feature.Start(b)
             if geometry is not None:
@@ -186,17 +244,16 @@ def dump(collection, file, *, index_node_size=0, name="features", epsg=None):
         if len(dimensions) > 1:
             raise ValueError("Inconsistent geometry dimensions")
         header = _header(
-            schema,
-            len(features),
+            columns,
+            count,
             next(iter(kinds)) if len(kinds) == 1 else 0,
             next(iter(dimensions), (False,) * 4),
-            _bounds(leaves) if leaves else None,
+            bounds,
             index_node_size,
             name,
             epsg,
         )
         body.seek(0)
-        from contextlib import nullcontext
 
         with (
             open(file, "wb")

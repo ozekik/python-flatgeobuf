@@ -4,7 +4,8 @@ Writers
 .. currentmodule:: flatgeobuf
 
 Pass a GeoJSON FeatureCollection or an iterable of features. The writer
-materializes the input to infer a shared schema and preserves input order.
+preserves input order by default. Schema inference buffers one-shot
+iterators and spills to disk after 4 MiB.
 
 .. code-block:: python
 
@@ -40,9 +41,17 @@ Mixed types use ``Json`` unless binary values are involved, in which
 case the writer raises ``TypeError``. Null values are ignored during
 type inference.
 
+Pass a complete schema such as ``schema={"id": "ULong", "label": "String"}``
+to encode iterators in one pass and retain columns containing only nulls.
+Use FlatGeobuf type names (Bool, Byte, UByte, Short, UShort, Int, UInt,
+Long, ULong, Float, Double, String, DateTime, Binary or Json).
+Supply DateTime values as strings. Undeclared non-null properties raise an error.
+
 Dimensions
 ----------
 
-Use nonempty geometries with consistent dimensions. The GeoJSON reader
+Use nonempty geometries with finite coordinates and consistent dimensions.
+Polygon rings must be closed and contain at least four positions.
+TM values must be unsigned 64-bit integers. The GeoJSON reader
 and writer preserve M, T and TM as ``fgb:m``, ``fgb:t`` and ``fgb:tm`` arrays
 in vertex order. GeometryCollection children carry their own arrays.
