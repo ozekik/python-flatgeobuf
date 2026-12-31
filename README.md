@@ -37,8 +37,8 @@
 | flatgeobuf/interop.py                   |       56 |       56 |      0% |     3-101 |
 | flatgeobuf/packedrtree.py               |      129 |        5 |     96% |34, 36, 77, 148, 150 |
 | flatgeobuf/range\_buffer.py             |       29 |        2 |     93% |     37-38 |
-| flatgeobuf/writer.py                    |      145 |       10 |     93% |28, 30, 41, 44-46, 55, 141, 158, 174 |
-| **TOTAL**                               | **2190** |  **378** | **83%** |           |
+| flatgeobuf/writer.py                    |      155 |        8 |     95% |30, 32, 43, 52, 65, 151, 168, 184 |
+| **TOTAL**                               | **2200** |  **376** | **83%** |           |
 
 
 ## Setup coverage badge
