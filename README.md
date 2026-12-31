@@ -201,7 +201,7 @@ From the project root, run `python -m benchmarks.read` or `python -m benchmarks.
 
 - [x] Read FlatGeobuf
 - [x] Write FlatGeobuf
-- [ ] Deploy JuptyerLite examples
+- [x] Deploy JupyterLite examples
 - [ ] Rewrite some parts in Rust? (parcked R-tree, geometry intersection)
 
 ## License
