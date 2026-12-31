@@ -29,6 +29,17 @@ Supply the CRS and dataset name explicitly with ``epsg`` and ``name``.
 The writer omits feature IDs outside properties, null property values
 and original column metadata.
 
+Property types
+--------------
+
+Integer columns use signed 64-bit ``Long`` or, when necessary,
+unsigned 64-bit ``ULong``. If neither can represent all values,
+the writer raises ``OverflowError``.
+
+Mixed types use ``Json`` unless binary values are involved, in which
+case the writer raises ``TypeError``. Null values are ignored during
+type inference.
+
 Dimensions
 ----------
 
