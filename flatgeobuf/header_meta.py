@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from flatgeobuf.column_meta import ColumnMeta
 from flatgeobuf.crs_meta import CrsMeta
-from flatgeobuf.errors import InvalidHeaderError
+from flatgeobuf.errors import InvalidHeaderError, decode_errors
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.FlatGeobuf.Header import Header
 
@@ -59,7 +59,10 @@ def read_columns(source: Header | Feature) -> list[ColumnMeta]:
     return columns
 
 
+@decode_errors(InvalidHeaderError)
 def from_byte_buffer(bb: bytes | bytearray) -> HeaderMeta:
+    if not 4 <= int.from_bytes(bb[:4], "little") <= len(bb) - 4:
+        raise InvalidHeaderError("Invalid header root offset")
     header = Header.GetRootAsHeader(bb, 0)
     features_count = header.FeaturesCount()
     index_node_size = header.IndexNodeSize()

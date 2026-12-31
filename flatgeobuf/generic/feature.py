@@ -4,7 +4,7 @@ from struct import Struct
 from typing import Any, Protocol
 
 from flatgeobuf.column_meta import ColumnMeta
-from flatgeobuf.errors import InvalidFeatureError
+from flatgeobuf.errors import InvalidFeatureError, decode_errors
 from flatgeobuf.FlatGeobuf.ColumnType import ColumnType
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.FlatGeobuf.Geometry import Geometry
@@ -64,6 +64,7 @@ _INDEX = Struct("<H")
 _LENGTH = Struct("<I")
 
 
+@decode_errors(InvalidFeatureError)
 def parse_properties(
     feature: Feature,
     columns: list[ColumnMeta] | None = None,

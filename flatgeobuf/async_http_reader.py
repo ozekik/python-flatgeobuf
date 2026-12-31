@@ -24,6 +24,8 @@ def size_prefix(data: bytes, error=InvalidFeatureError) -> int:
 def decode_feature(data: bytes, size: int) -> Feature:
     if len(data) != size:
         raise InvalidFeatureError("Incomplete feature")
+    if not 4 <= int.from_bytes(data[:4], "little") <= size - 4:
+        raise InvalidFeatureError("Invalid feature root offset")
     return Feature.GetRootAsFeature(data)
 
 

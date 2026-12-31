@@ -3,6 +3,7 @@ from base64 import b64encode
 from geojson import Feature as GeoJsonFeature
 from shapely.geometry import shape
 
+from flatgeobuf.errors import InvalidGeometryError, decode_errors
 from flatgeobuf.FlatGeobuf.Feature import Feature
 from flatgeobuf.generic.feature import parse_properties
 from flatgeobuf.geojson.geometry import from_geometry
@@ -10,6 +11,20 @@ from flatgeobuf.header_meta import HeaderMeta
 
 IGeoJsonFeature = GeoJsonFeature
 SKIP = object()
+
+
+@decode_errors(InvalidGeometryError)
+def _read_geometry(feature, header, spatial, direct):
+    raw = feature.Geometry()
+    geometry = geom = None
+    if raw is not None:
+        if direct:
+            geom = from_geometry(raw, header.geometry_type, as_shapely=True)
+        else:
+            geometry = from_geometry(raw, header.geometry_type)
+            if spatial:
+                geom = shape(geometry)
+    return geometry, geom
 
 
 def from_feature(
@@ -25,15 +40,9 @@ def from_feature(
     as_shapely=False,
     as_row=False,
 ):
-    raw = feature.Geometry()
-    geometry = geom = None
-    if raw is not None:
-        if (as_shapely or as_row) and precision is None:
-            geom = from_geometry(raw, header.geometry_type, as_shapely=True)
-        else:
-            geometry = from_geometry(raw, header.geometry_type)
-            if spatial:
-                geom = shape(geometry)
+    geometry, geom = _read_geometry(
+        feature, header, spatial, (as_shapely or as_row) and precision is None
+    )
     if spatial:
         if geom is None:
             return SKIP

@@ -161,3 +161,16 @@ def test_mmap():
     with open("tests/data/countries.fgb", "rb") as f:
         with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
             assert load(mapped, limit=2) == load(f, limit=2)
+
+
+def test_malformed_tables():
+    from flatgeobuf.errors import InvalidFeatureError, InvalidHeaderError
+
+    data = bytearray(dataset(1, points=[1]))
+    feature = 16 + int.from_bytes(data[8:12], "little")
+    for start, error in [(feature, InvalidFeatureError), (12, InvalidHeaderError)]:
+        root = start + int.from_bytes(data[start : start + 4], "little")
+        broken = data.copy()
+        broken[root : root + 4] = pack("<i", -100000)
+        with pytest.raises(error):
+            load(BytesIO(broken))
